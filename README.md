@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://modrinth.com/mod/burmalda"><img src="media/btn-modrinth.png" alt="Download on Modrinth" height="51"></a>
   <a href="https://github.com/Mixaold/Burmalda/issues"><img src="media/btn-issues.png" alt="Report a bug" height="51"></a>
-  <a href="https://www.donationalerts.com/r/mixaold"><img src="media/btn-donate.png" alt="Donate" height="51"></a>
+  <a href="https://app.lava.top/en/mixaold1337?tabId=donate"><img src="media/btn-donate.png" alt="Donate" height="51"></a>
 </p>
 
 <p align="center">
