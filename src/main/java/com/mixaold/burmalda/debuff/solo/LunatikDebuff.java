@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.network.packet.s2c.play.EntityVelocityUpdateS2CPacket;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 public class LunatikDebuff extends Debuff {
 
@@ -22,34 +23,34 @@ public class LunatikDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         nextLaunch = 80 + RANDOM.nextInt(40);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.lunatik.start", "§b[Sleepwalker] §fHere we go. Literally."), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.lunatik.start", "§b[Sleepwalker] §fHere we go. Literally."), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         nextLaunch = 0;
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive < nextLaunch) return;
         nextLaunch = ticksActive + 100 + RANDOM.nextInt(40); // 5-7 sec
 
-        Vec3d look = player.getRotationVector();
+        Vec3 look = player.getLookAngle();
         double hLen = Math.sqrt(look.x * look.x + look.z * look.z);
-        Vec3d horiz;
+        Vec3 horiz;
         if (hLen > 0.001) {
-            horiz = new Vec3d(look.x / hLen, 0, look.z / hLen);
+            horiz = new Vec3(look.x / hLen, 0, look.z / hLen);
         } else {
-            double yaw = Math.toRadians(player.getBodyYaw());
-            horiz = new Vec3d(-Math.sin(yaw), 0, Math.cos(yaw));
+            double yaw = Math.toRadians(com.mixaold.burmalda.util.BurmaldaCompat.yBodyRot(player));
+            horiz = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
         }
 
-        player.setVelocity(horiz.multiply(LAUNCH_FORCE).add(0, 0.25, 0));
+        player.setDeltaMovement(horiz.scale(LAUNCH_FORCE).add(0, 0.25, 0));
         com.mixaold.burmalda.util.BurmaldaCompat.markVelocityDirty(player);
-        player.networkHandler.sendPacket(new EntityVelocityUpdateS2CPacket(player));
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.lunatik.launch", "§b[Sleepwalker] §fOff they go."), true);
+        player.connection.send(new ClientboundSetEntityMotionPacket(player));
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.lunatik.launch", "§b[Sleepwalker] §fOff they go."), true);
     }
 }

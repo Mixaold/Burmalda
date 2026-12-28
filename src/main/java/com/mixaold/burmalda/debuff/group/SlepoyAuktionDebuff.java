@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.minecraft.item.ItemStack;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,7 +19,7 @@ public class SlepoyAuktionDebuff extends Debuff {
     private static final Random RANDOM = new Random();
     // Snapshot of inventories before swap
     private final List<List<ItemStack>> snapshots = new ArrayList<>();
-    private final List<ServerPlayerEntity> swapped = new ArrayList<>();
+    private final List<ServerPlayer> swapped = new ArrayList<>();
 
     public SlepoyAuktionDebuff() {
         super("slepoy_auktsion", "Blind Auction",
@@ -28,16 +29,16 @@ public class SlepoyAuktionDebuff extends Debuff {
 
     @Override
     public void onGroupStart(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.size() < 2) return;
 
         // Snapshot
         snapshots.clear();
         swapped.clear();
-        for (ServerPlayerEntity p : players) {
+        for (ServerPlayer p : players) {
             List<ItemStack> snap = new ArrayList<>();
-            for (int i = 0; i < p.getInventory().size(); i++) {
-                snap.add(p.getInventory().getStack(i).copy());
+            for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).getContainerSize(); i++) {
+                snap.add(com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).getItem(i).copy());
             }
             snapshots.add(snap);
             swapped.add(p);
@@ -48,18 +49,18 @@ public class SlepoyAuktionDebuff extends Debuff {
         Collections.shuffle(shuffled, RANDOM);
 
         for (int i = 0; i < swapped.size(); i++) {
-            ServerPlayerEntity p = swapped.get(i);
+            ServerPlayer p = swapped.get(i);
             List<ItemStack> newInv = shuffled.get(i);
-            for (int j = 0; j < Math.min(p.getInventory().size(), newInv.size()); j++) {
-                p.getInventory().setStack(j, newInv.get(j).copy());
+            for (int j = 0; j < Math.min(com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).getContainerSize(), newInv.size()); j++) {
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).setItem(j, newInv.get(j).copy());
             }
         }
 
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.slepoy_auktsion.start", "§5[Blind Auction] §fAll inventories shuffled. Those aren't your items."), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.slepoy_auktsion.start", "§5[Blind Auction] §fAll inventories shuffled. Those aren't your items."), false);
 
         // Signal clients that this debuff executed instantly — gray out HUD panel
-        for (ServerPlayerEntity p : players) {
+        for (ServerPlayer p : players) {
             BurmaldaNetwork.sendGroupDebuffDone(p);
         }
     }
@@ -68,16 +69,16 @@ public class SlepoyAuktionDebuff extends Debuff {
     public void onGroupEnd(MinecraftServer server) {
         // Restore original inventories
         for (int i = 0; i < swapped.size(); i++) {
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(swapped.get(i).getUuid());
+            ServerPlayer p = server.getPlayerList().getPlayer(swapped.get(i).getUUID());
             if (p == null) continue;
             List<ItemStack> snap = snapshots.get(i);
-            for (int j = 0; j < Math.min(p.getInventory().size(), snap.size()); j++) {
-                p.getInventory().setStack(j, snap.get(j).copy());
+            for (int j = 0; j < Math.min(com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).getContainerSize(), snap.size()); j++) {
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(p).setItem(j, snap.get(j).copy());
             }
         }
         snapshots.clear();
         swapped.clear();
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.slepoy_auktsion.end", "§a[Blind Auction] §fInventories restored."), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.slepoy_auktsion.end", "§a[Blind Auction] §fInventories restored."), false);
     }
 }

@@ -1,9 +1,11 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Client-side effect: A/D inversion is handled by KeyboardInputMixin reading ClientDebuffState. */
 public class ZerkalnyyMirDebuff extends Debuff {
@@ -15,12 +17,12 @@ public class ZerkalnyyMirDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.zerkalnyy_mir.start", "§d[Mirror World] §fEverything's backwards. A is D. D is A. Good luck."), false);
+    public void onStart(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.zerkalnyy_mir.start", "§d[Mirror World] §fEverything's backwards. A is D. D is A. Good luck."), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.zerkalnyy_mir.end", "§d[Mirror World] §fBack to normal."), false);
+    public void onEnd(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.zerkalnyy_mir.end", "§d[Mirror World] §fBack to normal."), false);
     }
 }

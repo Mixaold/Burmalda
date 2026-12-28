@@ -1,9 +1,11 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 
 public class ObshchagaDebuff extends Debuff {
 
@@ -14,14 +16,14 @@ public class ObshchagaDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         BurmaldaAdvancements.trigger(player, BurmaldaAdvancements.OBSHCHAGA_LINKED);
-        player.sendMessage(net.minecraft.text.Text.translatableWithFallback("burmalda.chat.obshchaga.start", "§c[Dorm Room] §fYou're linked with two other players. What happens to you — happens to them."), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.obshchaga.start", "§c[Dorm Room] §fYou're linked with two other players. What happens to you — happens to them."), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        player.sendMessage(net.minecraft.text.Text.translatableWithFallback("burmalda.chat.obshchaga.end", "§a[Dorm Room] §fLink broken."), false);
+    public void onEnd(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.obshchaga.end", "§a[Dorm Room] §fLink broken."), false);
     }
 
     // Damage propagation handled by DebuffManager.onPlayerDamaged via PlayerEntityMixin

@@ -1,10 +1,12 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.server.level.ServerPlayer;
 
 /** Client-side effect: W/S inversion via KeyboardInputMixin reading ClientDebuffState.invertForwardBackControls() */
 public class InversiyaKhodaDebuff extends Debuff {
@@ -17,15 +19,15 @@ public class InversiyaKhodaDebuff extends Debuff {
 
     @Override
     public void onGroupStart(MinecraftServer server) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            p.sendMessage(Text.translatableWithFallback("burmalda.chat.inversiya_khoda.start", "§d[Movement Inversion] §fW is S. S is W. Forward goes backward."), false);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(p, BurmaldaCompat.tr("burmalda.chat.inversiya_khoda.start", "§d[Movement Inversion] §fW is S. S is W. Forward goes backward."), false);
         }
     }
 
     @Override
     public void onGroupEnd(MinecraftServer server) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            p.sendMessage(Text.translatableWithFallback("burmalda.chat.inversiya_khoda.end", "§d[Movement Inversion] §fWorld is normal again."), false);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(p, BurmaldaCompat.tr("burmalda.chat.inversiya_khoda.end", "§d[Movement Inversion] §fWorld is normal again."), false);
         }
     }
 }

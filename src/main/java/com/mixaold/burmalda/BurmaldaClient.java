@@ -3,155 +3,216 @@ package com.mixaold.burmalda;
 import com.mixaold.burmalda.debuff.ClientDebuffState;
 import com.mixaold.burmalda.hud.AnnouncementOverlay;
 import com.mixaold.burmalda.hud.BurmaldaHud;
+import com.mixaold.burmalda.hud.BurmaldaMenuScreen;
 import com.mixaold.burmalda.hud.CasinoScreen;
 import com.mixaold.burmalda.hud.GuideScreen;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import com.mixaold.burmalda.util.BurmaldaRenderCompat;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 
-@Environment(EnvType.CLIENT)
-public class BurmaldaClient implements ClientModInitializer {
-
+//? if fabric {
+public class BurmaldaClient implements net.fabricmc.api.ClientModInitializer {
     @Override
     public void onInitializeClient() {
-        registerPacketReceivers();
-        BurmaldaHud.register();
-        AnnouncementOverlay.register();
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+        registerCommonClient();
+        BurmaldaNetwork.registerClientReceiver();
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
                 client.execute(ClientDebuffState::reset));
-
-        // Blind Trust: close any inventory screen while slepoe_doverie is active
-        ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (ClientDebuffState.hideInventory() && client.currentScreen instanceof HandledScreen) {
-                client.setScreen(null);
+        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(BurmaldaClient::onClientTick);
+        //? if >=26.4 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                BurmaldaCompat.id("burmalda", "hud"), ctx -> renderAllHud(ctx));
+        *///? } elif >=1.21.6 {
+        /*net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry.addLast(
+                BurmaldaCompat.id("burmalda", "hud"), (ctx, delta) -> renderAllHud(ctx));
+        *///? } else {
+        net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback.EVENT.register((ctx, delta) -> renderAllHud(ctx));
+        //? }
+    }
+//? } elif forge {
+/*public class BurmaldaClient {
+    //? if >=1.21.4 {
+    public static void initForge(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext ctx) {
+        registerCommonClient();
+        //? if >=1.21.10 {
+        net.minecraftforge.client.event.AddGuiOverlayLayersEvent.BUS.addListener(e ->
+                e.getLayeredDraw().add(BurmaldaCompat.id("burmalda", "hud"), (g, delta) -> renderAllHud(g)));
+        //? } elif >=1.21.6 {
+        net.minecraftforge.client.event.AddGuiOverlayLayersEvent.getBus(ctx.getModBusGroup()).addListener(e ->
+                e.getLayeredDraw().add(BurmaldaCompat.id("burmalda", "hud"), (g, delta) -> renderAllHud(g)));
+        //? } else {
+        ctx.getModEventBus().addListener((net.minecraftforge.client.event.AddGuiOverlayLayersEvent e) ->
+                e.getLayeredDraw().add(BurmaldaCompat.id("burmalda", "hud"), (g, delta) -> renderAllHud(g)));
+        //? }
+        wireForgeClientBus();
+    }
+    //? } else {
+    public static void initForgeLegacy() {
+        registerCommonClient();
+        net.minecraftforge.eventbus.api.IEventBus modBus = net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus();
+        //? if >=1.21 {
+        modBus.addListener((net.minecraftforge.client.event.AddGuiOverlayLayersEvent e) ->
+                e.getLayeredDraw().add(BurmaldaCompat.id("burmalda", "hud"), (g, delta) -> renderAllHud(g)));
+        //? } elif >=1.19.2 {
+        modBus.addListener((net.minecraftforge.client.event.RegisterGuiOverlaysEvent e) ->
+                e.registerAboveAll("hud", (gui, g, pt, w, h) -> renderAllHud(g)));
+        //? } else {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderGameOverlayEvent.Post e) -> {
+            if (e.getType() == net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL) {
+                renderAllHud(e.getMatrixStack());
             }
         });
+        //? }
+        wireForgeClientBus();
+    }
+    //? }
 
+    private static void wireForgeClientBus() {
+        //? if >=1.21.6 {
+        net.minecraftforge.event.TickEvent.ClientTickEvent.Post.BUS.addListener(e -> onClientTick(Minecraft.getInstance()));
+        net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut.BUS.addListener(e -> ClientDebuffState.reset());
+        //? } else {
+        //? if >=1.21 {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.ClientTickEvent.Post e) ->
+                onClientTick(Minecraft.getInstance()));
+        //? } else {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.ClientTickEvent e) -> {
+            if (e.phase == net.minecraftforge.event.TickEvent.Phase.END) onClientTick(Minecraft.getInstance());
+        });
+        //? }
+        //? if >=1.19.2 {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->
+                ClientDebuffState.reset());
+        //? } else {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggedOutEvent e) ->
+                ClientDebuffState.reset());
+        //? }
+        //? }
+    }
+*///? } elif neoforge {
+/*public class BurmaldaClient {
+    public static void initNeoForge(net.neoforged.bus.api.IEventBus modBus) {
+        registerCommonClient();
+        //? if >=26.4 {
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterHudLayersEvent e) ->
+                e.registerAboveAll(BurmaldaCompat.id("burmalda", "hud"), BurmaldaClient::renderAllHud));
+        //? } elif >=1.21 {
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiLayersEvent e) ->
+                e.registerAboveAll(BurmaldaCompat.id("burmalda", "hud"), (g, delta) -> renderAllHud(g)));
+        //? } else {
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterGuiOverlaysEvent e) ->
+                e.registerAboveAll("hud", (gui, g, pt, w, h) -> renderAllHud(g)));
+        //? }
+        //? if >=1.21 {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientTickEvent.Post e) ->
+                onClientTick(Minecraft.getInstance()));
+        //? } else {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.TickEvent.ClientTickEvent e) -> {
+            if (e.phase == net.neoforged.neoforge.event.TickEvent.Phase.END) onClientTick(Minecraft.getInstance());
+        });
+        //? }
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut e) ->
+                ClientDebuffState.reset());
+    }
+*///? }
+
+    private static void onClientTick(Minecraft client) {
+        if (ClientDebuffState.hideInventory() && BurmaldaRenderCompat.currentScreen(client) instanceof AbstractContainerScreen) {
+            BurmaldaRenderCompat.setScreen(client, null);
+        }
     }
 
-    private void registerPacketReceivers() {
+    private static void renderAllHud(Object ctx) {
+        BurmaldaHud.render(ctx);
+        AnnouncementOverlay.render(ctx);
+    }
 
-        // Solo debuff assigned to this player
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.DebuffAssignedPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        ClientDebuffState.setDebuff(payload.debuffId(), payload.name(), payload.description())));
+    private static void registerCommonClient() {
+        BurmaldaNetwork.setClientHandler(BurmaldaClient::handleS2C);
+    }
 
-        // Solo debuff cleared (new cycle starting)
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.DebuffClearedPayload.ID,
-                (payload, context) -> context.client().execute(ClientDebuffState::clearDebuff));
-
-        // Group debuff activated for everyone
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.GroupDebuffStartPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        ClientDebuffState.setGroupDebuff(payload.debuffId(), payload.name(), payload.description())));
-
-        // Group debuff ended
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.GroupDebuffEndedPayload.ID,
-                (payload, context) -> context.client().execute(ClientDebuffState::clearGroupDebuff));
-
-        // Group debuff completed instantly (e.g. Blind Auction) — gray out HUD panel
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.GroupDebuffDonePayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        ClientDebuffState.groupDebuffDone = true));
-
-        // Timer sync — update HUD countdown
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.TimerSyncPayload.ID,
-                (payload, context) -> context.client().execute(() -> {
-                    ClientDebuffState.ticksRemaining = payload.ticksRemaining();
-                }));
-
-        // Mod activated by a player — show announcement
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.ModActivatedPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        ClientDebuffState.showAnnouncement("Burmalda", "Activated by player " + payload.activatorName())));
-
-        // Obshchaga link notification — store linked names and show announcement
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.ObshchagaLinkPayload.ID,
-                (payload, context) -> context.client().execute(() -> {
-                    ClientDebuffState.obshchagaLinkedNames = payload.linkedNames();
-                    ClientDebuffState.showAnnouncement("Общага", payload.linkedNames());
-                }));
-
-        // Generic announcement overlay (Filosof, Kollektory, etc.) — resolve translation keys client-side
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.AnnouncementPayload.ID,
-                (payload, context) -> context.client().execute(() -> {
-                    String title = net.minecraft.text.Text.translatableWithFallback(payload.title(), payload.title()).getString();
-                    String body  = net.minecraft.text.Text.translatableWithFallback(payload.body(),  payload.body()).getString();
-                    ClientDebuffState.showAnnouncement(title, body, payload.darken());
-                }));
-
-        // Solo debuff failed (e.g. ate hot potato)
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.DebuffFailedPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        ClientDebuffState.soloDebuffFailed = true));
-
-        // Wheel of Fortune skipped this player's debuff — show corner overlay
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.WheelSkipPayload.ID,
-                (payload, context) -> context.client().execute(() -> {
-                    ClientDebuffState.wheelSkipOverlayActive = true;
-                    ClientDebuffState.wheelSkipStartMs = System.currentTimeMillis();
-                }));
-
-        // Casino: open wheel screen
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.CasinoOpenPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        context.client().setScreen(
-                                new CasinoScreen(payload.g1Id(), payload.g1Name(), payload.g2Id(), payload.g2Name()))));
-
-        // Casino: wheel result — trigger deceleration to landed section
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.CasinoResultPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        CasinoScreen.onResultReceived(payload.section())));
-
-        // Casino: timeout — show fate overlay before death
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.CasinoTimeoutPayload.ID,
-                (payload, context) -> context.client().execute(CasinoScreen::onTimeout));
-
-        // Guide: open guide+confirm screen for all players
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.GuideOpenPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        context.client().setScreen(new GuideScreen(payload.solo(), payload.players()))));
-
-        // Guide: ready-state update (who clicked "Начать")
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.ReadyUpdatePayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        GuideScreen.onReadyUpdate(payload.readyNames())));
-
-        // Guide: all confirmed — start 5-second countdown
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.StartCountdownPayload.ID,
-                (payload, context) -> context.client().execute(GuideScreen::onStartCountdown));
-
-        // Guide: cancelled by a player — close guide for everyone
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.GuideCancelledPayload.ID,
-                (payload, context) -> context.client().execute(GuideScreen::onCancelled));
-
-        // Menu: open the debuff-assignment screen
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.OpenMenuPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        context.client().setScreen(new com.mixaold.burmalda.hud.BurmaldaMenuScreen(
-                                payload.canManage(), payload.whitelistCsv()))));
-
-        // Menu: whitelist changed — refresh the open screen
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.WhitelistSyncPayload.ID,
-                (payload, context) -> context.client().execute(() ->
-                        com.mixaold.burmalda.hud.BurmaldaMenuScreen.onWhitelistSync(payload.whitelistCsv())));
-
-        // Event timer bar above the hotbar
-        ClientPlayNetworking.registerGlobalReceiver(BurmaldaNetwork.EventTimerPayload.ID,
-                (payload, context) -> context.client().execute(() -> {
-                    String[] parts = payload.data().split("\\|");
-                    if (parts.length == 4) {
-                        try {
-                            // parts[0] = translation key (resolved in the client's locale), parts[1] = literal time.
-                            String label = net.minecraft.text.Text.translatableWithFallback(parts[0], parts[0]).getString() + " " + parts[1];
-                            ClientDebuffState.setEventTimer(label, Float.parseFloat(parts[2]), Integer.parseInt(parts[3]));
-                        } catch (NumberFormatException ignored) {}
-                    }
-                }));
+    private static void handleS2C(BurmaldaNetwork.S2CPacket pkt) {
+        Minecraft mc = Minecraft.getInstance();
+        switch (pkt.op) {
+            case BurmaldaNetwork.S2C_DEBUFF_ASSIGNED:
+                ClientDebuffState.setDebuff(pkt.a, pkt.b, pkt.c);
+                break;
+            case BurmaldaNetwork.S2C_DEBUFF_CLEARED:
+                ClientDebuffState.clearDebuff();
+                break;
+            case BurmaldaNetwork.S2C_GROUP_START:
+                ClientDebuffState.setGroupDebuff(pkt.a, pkt.b, pkt.c);
+                break;
+            case BurmaldaNetwork.S2C_GROUP_ENDED:
+                ClientDebuffState.clearGroupDebuff();
+                break;
+            case BurmaldaNetwork.S2C_GROUP_DONE:
+                ClientDebuffState.groupDebuffDone = true;
+                break;
+            case BurmaldaNetwork.S2C_TIMER_SYNC:
+                ClientDebuffState.ticksRemaining = pkt.i1;
+                break;
+            case BurmaldaNetwork.S2C_MOD_ACTIVATED:
+                ClientDebuffState.showAnnouncement("Burmalda", "Activated by player " + pkt.a);
+                break;
+            case BurmaldaNetwork.S2C_OBSHCHAGA_LINK:
+                ClientDebuffState.obshchagaLinkedNames = pkt.a;
+                ClientDebuffState.showAnnouncement("\u041e\u0431\u0449\u0430\u0433\u0430", pkt.a);
+                break;
+            case BurmaldaNetwork.S2C_ANNOUNCEMENT: {
+                String title = BurmaldaCompat.tr(pkt.a, pkt.a).getString();
+                String body = BurmaldaCompat.tr(pkt.b, pkt.b).getString();
+                ClientDebuffState.showAnnouncement(title, body, pkt.flag);
+                break;
+            }
+            case BurmaldaNetwork.S2C_DEBUFF_FAILED:
+                ClientDebuffState.soloDebuffFailed = true;
+                break;
+            case BurmaldaNetwork.S2C_WHEEL_SKIP:
+                ClientDebuffState.wheelSkipOverlayActive = true;
+                ClientDebuffState.wheelSkipStartMs = System.currentTimeMillis();
+                break;
+            case BurmaldaNetwork.S2C_CASINO_OPEN:
+                BurmaldaRenderCompat.setScreen(mc, new CasinoScreen(pkt.a, pkt.b, pkt.c, pkt.d));
+                break;
+            case BurmaldaNetwork.S2C_CASINO_RESULT:
+                CasinoScreen.onResultReceived(pkt.i1);
+                break;
+            case BurmaldaNetwork.S2C_CASINO_TIMEOUT:
+                CasinoScreen.onTimeout();
+                break;
+            case BurmaldaNetwork.S2C_GUIDE_OPEN:
+                BurmaldaRenderCompat.setScreen(mc, new GuideScreen(pkt.flag, pkt.a));
+                break;
+            case BurmaldaNetwork.S2C_READY_UPDATE:
+                GuideScreen.onReadyUpdate(pkt.a);
+                break;
+            case BurmaldaNetwork.S2C_START_COUNTDOWN:
+                GuideScreen.onStartCountdown();
+                break;
+            case BurmaldaNetwork.S2C_GUIDE_CANCELLED:
+                GuideScreen.onCancelled();
+                break;
+            case BurmaldaNetwork.S2C_OPEN_MENU:
+                BurmaldaRenderCompat.setScreen(mc, new BurmaldaMenuScreen(pkt.flag, pkt.a));
+                break;
+            case BurmaldaNetwork.S2C_WHITELIST_SYNC:
+                BurmaldaMenuScreen.onWhitelistSync(pkt.a);
+                break;
+            case BurmaldaNetwork.S2C_EVENT_TIMER: {
+                String[] parts = pkt.a.split("\\|");
+                if (parts.length == 4) {
+                    try {
+                        String label = BurmaldaCompat.tr(parts[0], parts[0]).getString() + " " + parts[1];
+                        ClientDebuffState.setEventTimer(label, Float.parseFloat(parts[2]), Integer.parseInt(parts[3]));
+                    } catch (NumberFormatException ignored) {}
+                }
+                break;
+            }
+            default:
+                break;
+        }
     }
 }

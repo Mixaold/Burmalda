@@ -1,11 +1,12 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import java.util.*;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class EkhoUronaDebuff extends Debuff {
 
@@ -20,29 +21,29 @@ public class EkhoUronaDebuff extends Debuff {
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         pending.clear();
     }
 
     @Override
-    public boolean onDamage(ServerPlayerEntity player, float amount) {
+    public boolean onDamage(ServerPlayer player, float amount) {
         if (echoing) return false; // don't echo the echo
-        long echoAt = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getTicks() + 60L;
+        long echoAt = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getTickCount() + 60L;
         pending.add(new long[]{echoAt, (long)(amount * 10)});
         return false;
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        long now = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getTicks();
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        long now = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getTickCount();
         while (!pending.isEmpty() && pending.peek()[0] <= now) {
             long[] entry = pending.poll();
             float dmg = entry[1] / 10f;
             if (player.isAlive()) {
                 echoing = true;
-                com.mixaold.burmalda.util.BurmaldaCompat.damage(player, com.mixaold.burmalda.util.BurmaldaCompat.world(player).getDamageSources().generic(), dmg);
+                com.mixaold.burmalda.util.BurmaldaCompat.damage(player, BurmaldaCompat.genericDamage(com.mixaold.burmalda.util.BurmaldaCompat.world(player)), dmg);
                 echoing = false;
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.ekho_urona.hit", "§c[Damage Echo] §fThe past caught up: %s damage", dmg), true);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.ekho_urona.hit", "§c[Damage Echo] §fThe past caught up: %s damage", dmg), true);
             }
         }
     }

@@ -1,17 +1,18 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffManager;
 import com.mixaold.burmalda.debuff.DebuffRegistry;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -44,7 +45,7 @@ public class KolesoUdachiDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         Spin s = new Spin();
 
         List<Debuff> groups = new ArrayList<>(DebuffRegistry.getGroupDebuffs());
@@ -54,13 +55,13 @@ public class KolesoUdachiDebuff extends Debuff {
         s.group2Id   = groups.get(1).getId();
         s.group2Name = groups.get(1).getName();
 
-        spins.put(player.getUuid(), s);
+        spins.put(player.getUUID(), s);
         BurmaldaNetwork.sendCasinoOpen(player, s.group1Id, s.group1Name, s.group2Id, s.group2Name);
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        Spin s = spins.get(player.getUuid());
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        Spin s = spins.get(player.getUUID());
         if (s == null) return;
         s.currentTick = ticksActive;
 
@@ -85,13 +86,13 @@ public class KolesoUdachiDebuff extends Debuff {
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        spins.remove(player.getUuid());
+    public void onEnd(ServerPlayer player) {
+        spins.remove(player.getUUID());
     }
 
     /** Вызывается из packet handler'а на сервере, когда игрок нажал "Играть". */
-    public void onPlayerSpin(ServerPlayerEntity player) {
-        Spin s = spins.get(player.getUuid());
+    public void onPlayerSpin(ServerPlayer player) {
+        Spin s = spins.get(player.getUUID());
         if (s == null || s.played) return;
         s.played        = true;
         s.resultSection = RANDOM.nextInt(7);
@@ -101,67 +102,71 @@ public class KolesoUdachiDebuff extends Debuff {
 
     // ─── Применение результата ────────────────────────────────────────────────
 
-    private void applyResult(ServerPlayerEntity player, Spin s) {
+    private void applyResult(ServerPlayer player, Spin s) {
         MinecraftServer server = com.mixaold.burmalda.util.BurmaldaCompat.server(player);
         if (server == null) return;
 
         switch (s.resultSection) {
-            case 0 -> {
-                DebuffManager.skipNextSoloFor(player.getUuid());
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.koleso_udachi.skip_self",
+            case 0:
+                DebuffManager.skipNextSoloFor(player.getUUID());
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.skip_self",
                         "§a[🎰 Wheel of Fortune] §fThe wheel decided: next debuff skipped!"), false);
-            }
-            case 1 -> {
+                break;
+            case 1:
                 DebuffManager.skipNextSoloForAll();
-                server.getPlayerManager().broadcast(Text.translatableWithFallback("burmalda.chat.koleso_udachi.skip_all",
+                BurmaldaCompat.broadcast(server, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.skip_all",
                         "§a[🎰 Wheel of Fortune] §fThe wheel spared everyone — next cycle is debuff-free!"), false);
-            }
-            case 2 -> {
+                break;
+            case 2:
                 giveNetherite(player);
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.koleso_udachi.netherite",
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.netherite",
                         "§b[🎰 Wheel of Fortune] §fThe wheel is generous... Netherite set is yours."), false);
-            }
-            case 3 -> {
-                server.getPlayerManager().broadcast(Text.translatableWithFallback("burmalda.chat.koleso_udachi.all_die",
+                break;
+            case 3:
+                BurmaldaCompat.broadcast(server, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.all_die",
                         "§c[🎰 Wheel of Fortune] §fThe wheel is evil. Everyone dies."), false);
-                for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-                    com.mixaold.burmalda.util.BurmaldaCompat.damage(p, server.getOverworld().getDamageSources().outOfWorld(), Float.MAX_VALUE);
+                for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                    BurmaldaCompat.kill(p);
                 }
-            }
-            case 4 -> {
+                break;
+            case 4: {
                 Debuff g1 = DebuffRegistry.getGroupById(s.group1Id);
                 if (g1 != null) {
-                    server.getPlayerManager().broadcast(Text.translatableWithFallback("burmalda.chat.koleso_udachi.group",
+                    BurmaldaCompat.broadcast(server, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.group",
                             "§d[🎰 Wheel of Fortune] §fThe wheel chose: §d%s", g1.getName()), false);
                     DebuffManager.forceAssignGroup(server, g1);
                 }
+                break;
             }
-            case 5 -> {
+            case 5: {
                 Debuff g2 = DebuffRegistry.getGroupById(s.group2Id);
                 if (g2 != null) {
-                    server.getPlayerManager().broadcast(Text.translatableWithFallback("burmalda.chat.koleso_udachi.group",
+                    BurmaldaCompat.broadcast(server, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.group",
                             "§d[🎰 Wheel of Fortune] §fThe wheel chose: §d%s", g2.getName()), false);
                     DebuffManager.forceAssignGroup(server, g2);
                 }
+                break;
             }
-            case 6 -> {
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.koleso_udachi.death",
+            case 6:
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.koleso_udachi.death",
                         "§4[🎰 Wheel of Fortune] §cThe wheel said no."), false);
-                com.mixaold.burmalda.util.BurmaldaCompat.kill(player);
-            }
+                BurmaldaCompat.kill(player);
+                break;
+            default:
+                break;
         }
     }
 
-    private void giveNetherite(ServerPlayerEntity player) {
-        player.equipStack(EquipmentSlot.HEAD,  new ItemStack(Items.NETHERITE_HELMET));
-        player.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
-        player.equipStack(EquipmentSlot.LEGS,  new ItemStack(Items.NETHERITE_LEGGINGS));
-        player.equipStack(EquipmentSlot.FEET,  new ItemStack(Items.NETHERITE_BOOTS));
-        player.giveItemStack(new ItemStack(Items.NETHERITE_SWORD));
-        player.giveItemStack(new ItemStack(Items.NETHERITE_PICKAXE));
-        player.giveItemStack(new ItemStack(Items.NETHERITE_AXE));
-        player.giveItemStack(new ItemStack(Items.NETHERITE_SHOVEL));
-        player.giveItemStack(new ItemStack(Items.NETHERITE_HOE));
-        player.giveItemStack(new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 64));
+    private void giveNetherite(ServerPlayer player) {
+        player.setItemSlot(EquipmentSlot.HEAD,  new ItemStack(Items.NETHERITE_HELMET));
+        player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+        player.setItemSlot(EquipmentSlot.LEGS,  new ItemStack(Items.NETHERITE_LEGGINGS));
+        player.setItemSlot(EquipmentSlot.FEET,  new ItemStack(Items.NETHERITE_BOOTS));
+        player.addItem(new ItemStack(Items.NETHERITE_SWORD));
+        player.addItem(new ItemStack(Items.NETHERITE_PICKAXE));
+        player.addItem(new ItemStack(Items.NETHERITE_AXE));
+        player.addItem(new ItemStack(Items.NETHERITE_SHOVEL));
+        player.addItem(new ItemStack(Items.NETHERITE_HOE));
+        player.addItem(new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 64));
     }
 }

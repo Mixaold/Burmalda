@@ -1,6 +1,6 @@
 package com.mixaold.burmalda.mixin;
 
-import net.minecraft.entity.decoration.ArmorStandEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -9,7 +9,7 @@ import org.spongepowered.asm.mixin.gen.Invoker;
  * nametag stands can be made hitbox-less markers without the version-specific NBT
  * read path (NbtCompound pre-1.21.8 vs ReadView since 1.21.8).
  */
-@Mixin(ArmorStandEntity.class)
+@Mixin(ArmorStand.class)
 public interface ArmorStandMarkerInvoker {
     @Invoker("setMarker")
     void burmalda$setMarker(boolean marker);

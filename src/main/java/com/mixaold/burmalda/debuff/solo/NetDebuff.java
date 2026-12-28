@@ -1,14 +1,16 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.screen.PlayerScreenHandler;
-import net.minecraft.screen.ScreenHandler;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.phys.Vec3;
 
 public class NetDebuff extends Debuff {
 
@@ -16,7 +18,7 @@ public class NetDebuff extends Debuff {
 
     private int frozenTicks = 0;
     private boolean prevOnGround = true;
-    private ScreenHandler prevScreenHandler = null;
+    private AbstractContainerMenu prevScreenHandler = null;
 
     public NetDebuff() {
         super("net", "No",
@@ -25,20 +27,20 @@ public class NetDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         frozenTicks = 0;
-        prevOnGround = player.isOnGround();
-        prevScreenHandler = player.currentScreenHandler;
+        prevOnGround = com.mixaold.burmalda.util.BurmaldaCompat.onGround(player);
+        prevScreenHandler = player.containerMenu;
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         frozenTicks = 0;
         prevScreenHandler = null;
     }
 
     @Override
-    public void onCausedDamage(ServerPlayerEntity attacker) {
+    public void onCausedDamage(ServerPlayer attacker) {
         trigger();
     }
 
@@ -48,9 +50,9 @@ public class NetDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        boolean onGround = player.isOnGround();
-        Vec3d vel = player.getVelocity();
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        boolean onGround = com.mixaold.burmalda.util.BurmaldaCompat.onGround(player);
+        Vec3 vel = player.getDeltaMovement();
 
         // Jump detection
         if (prevOnGround && !onGround && vel.y > 0) {
@@ -59,8 +61,8 @@ public class NetDebuff extends Debuff {
         prevOnGround = onGround;
 
         // Block inventory open detection (chest, furnace, crafting table, etc.)
-        ScreenHandler current = player.currentScreenHandler;
-        if (current != prevScreenHandler && !(current instanceof PlayerScreenHandler)) {
+        AbstractContainerMenu current = player.containerMenu;
+        if (current != prevScreenHandler && !(current instanceof InventoryMenu)) {
             trigger();
         }
         prevScreenHandler = current;
@@ -69,11 +71,11 @@ public class NetDebuff extends Debuff {
         if (frozenTicks > 0) {
             frozenTicks--;
             // Slowness 127 stops horizontal movement completely on the client side
-            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 2, 127, false, false, false));
-            player.setVelocity(0, player.getVelocity().y, 0);
+            player.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effSlowness(), 2, 127, false, false, false));
+            player.setDeltaMovement(0, player.getDeltaMovement().y, 0);
             com.mixaold.burmalda.util.BurmaldaCompat.markVelocityDirty(player);
             if (frozenTicks % 20 == 0 && frozenTicks > 0) {
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.net.countdown", "§c[No] §f%s sec...", frozenTicks / 20), true);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.net.countdown", "§c[No] §f%s sec...", frozenTicks / 20), true);
             }
         }
     }

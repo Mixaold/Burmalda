@@ -1,13 +1,18 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.passive.PigEntity;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+//? if >=1.21.11 {
+/*import net.minecraft.world.entity.animal.pig.Pig;
+*///? } else {
+import net.minecraft.world.entity.animal.Pig;
+//? }
 import java.util.Random;
 
 public class DozhdSvineyDebuff extends Debuff {
@@ -25,15 +30,15 @@ public class DozhdSvineyDebuff extends Debuff {
     public void onGroupTick(MinecraftServer server, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
             for (int i = 0; i < 8; i++) {
                 double ox = (RANDOM.nextDouble() - 0.5) * 10;
                 double oz = (RANDOM.nextDouble() - 0.5) * 10;
-                PigEntity pig = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.PIG, world);
+                Pig pig = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.PIG, world);
                 if (pig == null) continue;
-                pig.setPosition(player.getX() + ox, player.getY() + 20, player.getZ() + oz);
-                world.spawnEntity(pig);
+                pig.setPos(player.getX() + ox, player.getY() + 20, player.getZ() + oz);
+                world.addFreshEntity(pig);
             }
         }
     }

@@ -1,13 +1,13 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.network.packet.s2c.play.PositionFlag;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import java.util.EnumSet;
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class PyanyPilotDebuff extends Debuff {
 
@@ -21,18 +21,18 @@ public class PyanyPilotDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         nextSpin = 400;
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.pyany_pilot.start", "§e[Drunk Pilot] §fBuckle up — your head's leaving."), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.pyany_pilot.start", "§e[Drunk Pilot] §fBuckle up — your head's leaving."), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         nextSpin = 0;
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive < nextSpin) return;
         nextSpin = ticksActive + 400; // 20 sec
 
@@ -41,7 +41,7 @@ public class PyanyPilotDebuff extends Debuff {
 
         com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, com.mixaold.burmalda.util.BurmaldaCompat.world(player),
                 player.getX(), player.getY(), player.getZ(),
-                player.getYaw() + deltaYaw, player.getPitch());
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.pyany_pilot.spin", "§e[Drunk Pilot] §fWatch where you're looking!"), true);
+                com.mixaold.burmalda.util.BurmaldaCompat.yRot(player) + deltaYaw, com.mixaold.burmalda.util.BurmaldaCompat.xRot(player));
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.pyany_pilot.spin", "§e[Drunk Pilot] §fWatch where you're looking!"), true);
     }
 }

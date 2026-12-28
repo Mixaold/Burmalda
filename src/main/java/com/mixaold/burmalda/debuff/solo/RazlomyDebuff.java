@@ -1,20 +1,21 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.block.Blocks;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.Heightmap;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 public class RazlomyDebuff extends Debuff {
 
@@ -40,17 +41,17 @@ public class RazlomyDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         baseLength = 10;
         baseDepth = 20;
         cracks.clear();
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.razlomy.start",
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.razlomy.start",
                 "§8[Rifts] §fThe ground beneath you is unstable."), false);
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
 
         if (ticksActive % CRACK_INTERVAL == CRACK_INTERVAL - 20) {
             spawnWarning(world, player);
@@ -71,11 +72,11 @@ public class RazlomyDebuff extends Debuff {
         }
     }
 
-    private void spawnWarning(ServerWorld world, ServerPlayerEntity player) {
+    private void spawnWarning(ServerLevel world, ServerPlayer player) {
         double px = player.getX(), py = player.getY(), pz = player.getZ();
-        world.playSound(null, px, py, pz, SoundEvents.BLOCK_STONE_BREAK, SoundCategory.BLOCKS, 2.5f, 0.3f);
-        world.playSound(null, px, py, pz, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS, 2.0f, 0.25f);
-        for (ServerPlayerEntity sp : world.getPlayers()) {
+        world.playSound(null, px, py, pz, com.mixaold.burmalda.util.BurmaldaCompat.soundStoneBreak(), SoundSource.BLOCKS, 2.5f, 0.3f);
+        world.playSound(null, px, py, pz, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.0f, 0.25f);
+        for (ServerPlayer sp : world.players()) {
             com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.CRIT, true,
                     px, py, pz, 30, 3.5, 0.1, 3.5, 0.25);
             com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.LARGE_SMOKE, true,
@@ -85,12 +86,12 @@ public class RazlomyDebuff extends Debuff {
         }
     }
 
-    private void spawnCrack(ServerWorld world, ServerPlayerEntity player) {
+    private void spawnCrack(ServerLevel world, ServerPlayer player) {
         double px = player.getX(), pz = player.getZ();
 
         int cx = (int) px + RANDOM.nextInt(11) - 5;
         int cz = (int) pz + RANDOM.nextInt(11) - 5;
-        int surfY = world.getTopY(Heightmap.Type.MOTION_BLOCKING_NO_LEAVES, cx, cz);
+        int surfY = world.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz);
 
         int length = baseLength + RANDOM.nextInt(6);
         int depth = baseDepth + RANDOM.nextInt(5);
@@ -112,25 +113,25 @@ public class RazlomyDebuff extends Debuff {
 
                 for (int d = 0; d < depth; d++) {
                     BlockPos bp = new BlockPos(bx, surfY - 1 - d, bz);
-                    if (!world.isInBuildLimit(bp)) continue;
+                    if (!BurmaldaCompat.isInBuildBounds(world, bp)) continue;
 
                     if (d == 0) {
                         // Top surface — magma on edges (glows permanently, drips lava naturally)
-                        world.setBlockState(bp, isEdge
-                                ? Blocks.BLACKSTONE.getDefaultState()
-                                : Blocks.AIR.getDefaultState());
+                        world.setBlockAndUpdate(bp, isEdge
+                                ? Blocks.BLACKSTONE.defaultBlockState()
+                                : Blocks.AIR.defaultBlockState());
                     } else if (d <= 2) {
-                        world.setBlockState(bp, isEdge
-                                ? Blocks.BLACKSTONE.getDefaultState()
-                                : Blocks.AIR.getDefaultState());
+                        world.setBlockAndUpdate(bp, isEdge
+                                ? Blocks.BLACKSTONE.defaultBlockState()
+                                : Blocks.AIR.defaultBlockState());
                     } else if (d == depth - 1) {
-                        world.setBlockState(bp, RANDOM.nextInt(100) < 25
-                                ? Blocks.LAVA.getDefaultState()
-                                : Blocks.BLACKSTONE.getDefaultState());
+                        world.setBlockAndUpdate(bp, RANDOM.nextInt(100) < 25
+                                ? Blocks.LAVA.defaultBlockState()
+                                : Blocks.BLACKSTONE.defaultBlockState());
                     } else {
-                        world.setBlockState(bp, isEdge
-                                ? (RANDOM.nextBoolean() ? Blocks.BLACKSTONE.getDefaultState() : Blocks.BASALT.getDefaultState())
-                                : Blocks.AIR.getDefaultState());
+                        world.setBlockAndUpdate(bp, isEdge
+                                ? (RANDOM.nextBoolean() ? Blocks.BLACKSTONE.defaultBlockState() : Blocks.BASALT.defaultBlockState())
+                                : Blocks.AIR.defaultBlockState());
                     }
                 }
             }
@@ -138,7 +139,7 @@ public class RazlomyDebuff extends Debuff {
             // Per-step particles as crack "tears open" — sweeps along the crack
             double stepX = axisX ? cx + step + 0.5 : cx + 0.5;
             double stepZ = axisX ? cz + 0.5 : cz + step + 0.5;
-            for (ServerPlayerEntity sp : world.getPlayers()) {
+            for (ServerPlayer sp : world.players()) {
                 com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.CRIT, true,
                         stepX, surfY + 0.5, stepZ, 8, 0.3, 0.8, 0.3, 0.3);
                 com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.LARGE_SMOKE, true,
@@ -153,11 +154,11 @@ public class RazlomyDebuff extends Debuff {
         if (cracks.size() > 8) cracks.remove(0);
 
         // Massive formation burst
-        world.playSound(null, cx, surfY, cz, SoundEvents.BLOCK_STONE_BREAK, SoundCategory.BLOCKS, 5.0f, 0.3f);
-        world.playSound(null, cx, surfY, cz, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS, 4.0f, 0.4f);
-        world.playSound(null, cx + length / 2, surfY, cz, SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.BLOCKS, 3.0f, 0.55f);
+        world.playSound(null, cx, surfY, cz, com.mixaold.burmalda.util.BurmaldaCompat.soundStoneBreak(), SoundSource.BLOCKS, 5.0f, 0.3f);
+        world.playSound(null, cx, surfY, cz, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 4.0f, 0.4f);
+        world.playSound(null, cx + length / 2, surfY, cz, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 3.0f, 0.55f);
 
-        for (ServerPlayerEntity sp : world.getPlayers()) {
+        for (ServerPlayer sp : world.players()) {
             // Giant smoke wall rising from the entire crack length
             com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
                     midX, surfY + 1, midZ, 80, spreadX, 0.2, spreadZ, 0.15);
@@ -181,15 +182,15 @@ public class RazlomyDebuff extends Debuff {
                     midX, surfY + 1, midZ, 25, spreadX, 0.3, spreadZ, 0);
         }
 
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.razlomy.another",
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.razlomy.another",
                 "§8[Rifts] §fAnother one."), true);
     }
 
-    private void emitAmbient(ServerWorld world) {
+    private void emitAmbient(ServerLevel world) {
         for (CrackRecord cr : cracks) {
             double ox = (RANDOM.nextDouble() - 0.5) * cr.spreadX * 2;
             double oz = (RANDOM.nextDouble() - 0.5) * cr.spreadZ * 2;
-            for (ServerPlayerEntity sp : world.getPlayers()) {
+            for (ServerPlayer sp : world.players()) {
                 // Smoke rising continuously
                 com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
                         cr.cx + ox, cr.cy + 0.5, cr.cz + oz,
@@ -210,9 +211,9 @@ public class RazlomyDebuff extends Debuff {
         }
     }
 
-    private void emitBurst(ServerWorld world) {
+    private void emitBurst(ServerLevel world) {
         for (CrackRecord cr : cracks) {
-            for (ServerPlayerEntity sp : world.getPlayers()) {
+            for (ServerPlayer sp : world.players()) {
                 com.mixaold.burmalda.util.BurmaldaCompat.spawnParticles(world, sp, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
                         cr.cx, cr.cy + 1, cr.cz,
                         25, cr.spreadX, 0.0, cr.spreadZ, 0.12);
@@ -230,9 +231,9 @@ public class RazlomyDebuff extends Debuff {
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         cracks.clear();
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.razlomy.end",
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.razlomy.end",
                 "§8[Rifts] §fThe cracks remain. The ground doesn't."), false);
     }
 }

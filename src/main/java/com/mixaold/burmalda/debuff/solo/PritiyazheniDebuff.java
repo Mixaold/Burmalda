@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.List;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 public class PritiyazheniDebuff extends Debuff {
 
@@ -18,16 +19,16 @@ public class PritiyazheniDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % 2 != 0) return;
-        Box searchBox = Box.of(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 50, 20, 50);
-        List<ItemEntity> items = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesByClass(
-                ItemEntity.class, searchBox, e -> !e.isRemoved());
+        AABB searchBox = com.mixaold.burmalda.util.BurmaldaCompat.aabbOfSize(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 50, 20, 50);
+        List<ItemEntity> items = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesOfClass(
+                ItemEntity.class, searchBox, e -> !com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(e));
 
-        Vec3d playerPos = com.mixaold.burmalda.util.BurmaldaCompat.pos(player).add(0, 0.5, 0);
+        Vec3 playerPos = com.mixaold.burmalda.util.BurmaldaCompat.pos(player).add(0, 0.5, 0);
         for (ItemEntity item : items) {
-            Vec3d toPlayer = playerPos.subtract(com.mixaold.burmalda.util.BurmaldaCompat.pos(item)).normalize().multiply(0.4);
-            item.setVelocity(toPlayer);
+            Vec3 toPlayer = playerPos.subtract(com.mixaold.burmalda.util.BurmaldaCompat.pos(item)).normalize().scale(0.4);
+            item.setDeltaMovement(toPlayer);
             com.mixaold.burmalda.util.BurmaldaCompat.markVelocityDirty(item);
         }
     }

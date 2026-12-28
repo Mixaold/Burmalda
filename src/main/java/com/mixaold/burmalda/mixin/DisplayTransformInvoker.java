@@ -1,24 +1,26 @@
 package com.mixaold.burmalda.mixin;
 
-import net.minecraft.entity.decoration.Brightness;
-import net.minecraft.entity.decoration.DisplayEntity;
-import net.minecraft.util.math.AffineTransformation;
+//? if >=1.20.1 {
+import com.mojang.math.Transformation;
+import net.minecraft.util.Brightness;
+import net.minecraft.world.entity.Display;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/**
- * Exposes DisplayEntity's private setters so the Shahed drone visual can position/scale/spin
- * its block parts in code (these are otherwise only reachable via /summon NBT). The method
- * names are identical on 1.21.1–1.21.11, so the @Invoker remaps cleanly per version.
- */
-@Mixin(DisplayEntity.class)
+@Mixin(Display.class)
 public interface DisplayTransformInvoker {
     @Invoker("setTransformation")
-    void burmalda$setTransformation(AffineTransformation transformation);
+    void burmalda$setTransformation(Transformation transformation);
 
-    @Invoker("setTeleportDuration")
+    //? if >=1.20.4 {
+    @Invoker("setPosRotInterpolationDuration")
     void burmalda$setTeleportDuration(int ticks);
+    //? }
 
-    @Invoker("setBrightness")
+    @Invoker("setBrightnessOverride")
     void burmalda$setBrightness(Brightness brightness);
+
+    @Invoker("setViewRange")
+    void burmalda$setViewRange(float range);
 }
+//? }

@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
-
 import java.util.ArrayDeque;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 
 public class DezhaVuDebuff extends Debuff {
 
@@ -18,7 +19,7 @@ public class DezhaVuDebuff extends Debuff {
     private static final int MAX_INTERVAL = 600;
     private static final java.util.Random RANDOM = new java.util.Random();
 
-    private final ArrayDeque<Vec3d> history = new ArrayDeque<>();
+    private final ArrayDeque<Vec3> history = new ArrayDeque<>();
     private int nextRollbackTick = 0;
 
     public DezhaVuDebuff() {
@@ -28,18 +29,18 @@ public class DezhaVuDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         history.clear();
         nextRollbackTick = MIN_INTERVAL + RANDOM.nextInt(MAX_INTERVAL - MIN_INTERVAL + 1);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
+    public void onEnd(ServerPlayer player) {
         history.clear();
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % SNAPSHOT_INTERVAL == 0) {
             history.addLast(com.mixaold.burmalda.util.BurmaldaCompat.pos(player));
             while (history.size() > MAX_HISTORY) {
@@ -49,11 +50,11 @@ public class DezhaVuDebuff extends Debuff {
 
         if (ticksActive >= nextRollbackTick && !history.isEmpty()) {
             nextRollbackTick = ticksActive + MIN_INTERVAL + RANDOM.nextInt(MAX_INTERVAL - MIN_INTERVAL + 1);
-            Vec3d target = history.pollFirst();
-            ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+            Vec3 target = history.pollFirst();
+            ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
             com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, world, target.x, target.y, target.z,
-                    player.getYaw(), player.getPitch());
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.dezhavu.rollback", "§b[Déjà Vu] §fRolled back."), false);
+                    com.mixaold.burmalda.util.BurmaldaCompat.yRot(player), com.mixaold.burmalda.util.BurmaldaCompat.xRot(player));
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dezhavu.rollback", "§b[Déjà Vu] §fRolled back."), false);
         }
     }
 }

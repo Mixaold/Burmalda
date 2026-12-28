@@ -1,27 +1,9 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.block.Block;
-import net.minecraft.block.BlockState;
-import net.minecraft.block.Blocks;
-import net.minecraft.block.entity.SignBlockEntity;
-import net.minecraft.block.entity.SignText;
-import net.minecraft.block.enums.DoubleBlockHalf;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.property.Properties;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Direction;
-import net.minecraft.village.VillagerProfession;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -29,6 +11,27 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+//? if >=1.21.11 {
+/*import net.minecraft.world.entity.npc.villager.Villager;
+*///? } else {
+import net.minecraft.world.entity.npc.Villager;
+//? }
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.SignBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 /**
  * «Допрос» (Interrogation) — a SOLO trick event. The player is told (lie #1) they were hauled off to a
@@ -82,7 +85,7 @@ public class DoprosDebuff extends Debuff {
     };
 
     private static final class Session {
-        ServerWorld world;
+        ServerLevel world;
         int cx, cy, cz;            // box anchor; cy = floor level (built right on the ground)
         BlockPos yesPos, noPos;    // answer pads
         BlockPos doorLower, doorUpper; // the door the player opens themselves to leave
@@ -111,15 +114,15 @@ public class DoprosDebuff extends Debuff {
 
     // ── Lifecycle ──────────────────────────────────────────────────────────────
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+    public void onStart(ServerPlayer player) {
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
         Session s = new Session();
         s.world = world;
 
         s.cx = (int) Math.floor(player.getX());
         s.cz = (int) Math.floor(player.getZ());
         // The room is built right on the ground around where the player already stands.
-        s.cy = Math.max(world.getBottomY() + 1, player.getBlockPos().getY() - 1);
+        s.cy = Math.max(BurmaldaCompat.minBuildY(world) + 1, player.blockPosition().getY() - 1);
 
         // Pick TOTAL_QUESTIONS distinct questions.
         List<Integer> pool = new ArrayList<>();
@@ -129,14 +132,14 @@ public class DoprosDebuff extends Debuff {
         for (int i = 0; i < TOTAL_QUESTIONS; i++) s.order[i] = pool.get(i % pool.size());
 
         build(s);
-        sessions.put(player.getUuid(), s);
+        sessions.put(player.getUUID(), s);
 
         // Seat the player facing the clerk (north). Blind for the whole interrogation — cleared on release.
         com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, world,
                 s.cx + 0.5, s.cy + 1, s.cz + 1.5, 180f, 0f);
-        player.addStatusEffect(new StatusEffectInstance(StatusEffects.BLINDNESS, BLINDNESS_DURATION, 0, false, false));
-        world.playSound(null, s.cx, s.cy + 1, s.cz, SoundEvents.BLOCK_WOODEN_DOOR_CLOSE, SoundCategory.BLOCKS, 1.2f, 0.7f);
-        world.playSound(null, s.cx, s.cy + 1, s.cz, SoundEvents.BLOCK_NOTE_BLOCK_BASEDRUM.value(), SoundCategory.AMBIENT, 1.4f, 0.5f);
+        player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, BLINDNESS_DURATION, 0, false, false));
+        world.playSound(null, s.cx, s.cy + 1, s.cz, SoundEvents.WOODEN_DOOR_CLOSE, SoundSource.BLOCKS, 1.2f, 0.7f);
+        world.playSound(null, s.cx, s.cy + 1, s.cz, BurmaldaCompat.sound(SoundEvents.NOTE_BLOCK_BASEDRUM), SoundSource.AMBIENT, 1.4f, 0.5f);
 
         // Silent beat in the dark before anything is shown at all — sealed in, blind, nothing yet.
         s.floor = 870 + RANDOM.nextInt(120);
@@ -145,43 +148,45 @@ public class DoprosDebuff extends Debuff {
     }
 
     /** Advances the pre-game sequence by one step once the current phase's timer runs out. */
-    private void advancePhase(ServerPlayerEntity player, Session s) {
+    private void advancePhase(ServerPlayer player, Session s) {
         switch (s.phase) {
-            case PHASE_SILENT -> {
+            case PHASE_SILENT:
                 s.phase = PHASE_LIE;
                 s.phaseTicksLeft = LIE_DELAY;
                 // Lie #1, in chat: the thousand-floor megacity tower (with the random floor number).
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.start",
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.start",
                         "§8[Сотрудник] §7Тебя доставили в город. Бизнес-центр «Горизонт», этаж %s. Лифт не работает — но об этом потом.",
                         s.floor), false);
-            }
-            case PHASE_LIE -> {
+                break;
+            case PHASE_LIE:
                 s.phase = PHASE_INTRO;
                 s.phaseTicksLeft = INTRO_DELAY;
                 // The rules, in chat: answer YES or NO, don't stay silent.
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.intro",
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.intro",
                         "§8[Сотрудник] §7Садись. Отвечай ДА или НЕТ — жми кнопку, не молчи. Молчание мы трактуем сами."), false);
-            }
-            case PHASE_INTRO -> {
+                break;
+            case PHASE_INTRO:
                 s.phase = PHASE_QUESTIONING;
                 askQuestion(player, s);
-            }
+                break;
+            default:
+                break;
         }
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        Session s = sessions.get(player.getUuid());
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        Session s = sessions.get(player.getUUID());
         if (s == null || s.released) return;
 
         // Keep the suspect at the desk — wander off and you're marched back.
         if (ticksActive % 2 == 0) {
-            double dist = player.squaredDistanceTo(s.cx + 0.5, s.cy + 1, s.cz + 1.5);
+            double dist = player.distanceToSqr(s.cx + 0.5, s.cy + 1, s.cz + 1.5);
             if (dist > 6.25) { // ~2.5 blocks
                 com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, s.world,
                         s.cx + 0.5, s.cy + 1, s.cz + 1.5, 180f, 0f);
-                player.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 20, 0));
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.stay",
+                player.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effNausea(), 20, 0));
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.stay",
                         "§c[Сотрудник] §7Сидеть. Допрос не окончен."), true);
             }
         }
@@ -196,28 +201,28 @@ public class DoprosDebuff extends Debuff {
         s.ticksOnQuestion++;
         if (s.ticksOnQuestion >= QUESTION_WINDOW) {
             s.timeouts++;
-            player.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 120, 0, false, true));
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.timeout",
+            player.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effSlowness(), 120, 0, false, true));
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.timeout",
                     "§c[Сотрудник] §7Молчание — знак согласия. Записал."), false);
-            s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.ENTITY_VILLAGER_NO, SoundCategory.NEUTRAL, 1f, 0.7f);
+            s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.VILLAGER_NO, SoundSource.NEUTRAL, 1f, 0.7f);
             advance(player, s);
         }
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        Session s = sessions.remove(player.getUuid());
+    public void onEnd(ServerPlayer player) {
+        Session s = sessions.remove(player.getUUID());
         if (s == null) return;
         // No teleporting needed — the room is real, on the ground, exactly where the player already is.
-        player.removeStatusEffect(StatusEffects.BLINDNESS);
+        player.removeEffect(MobEffects.BLINDNESS);
         releaseClerk(s);
     }
 
     // ── Answer pads + exit door (wired from BurmaldaMod's UseBlockCallback) ──────
     /** @return true to CANCEL the vanilla interaction. */
-    public static boolean handleUse(BlockPos pos, ServerPlayerEntity player) {
+    public static boolean handleUse(BlockPos pos, ServerPlayer player) {
         if (INSTANCE == null || pos == null) return false;
-        Session s = INSTANCE.sessions.get(player.getUuid());
+        Session s = INSTANCE.sessions.get(player.getUUID());
         if (s == null) return false;
         if (!s.released) {
             if (pos.equals(s.yesPos) || pos.equals(s.noPos)) {
@@ -235,17 +240,17 @@ public class DoprosDebuff extends Debuff {
         return false;
     }
 
-    private void registerPress(ServerPlayerEntity player, Session s) {
+    private void registerPress(ServerPlayer player, Session s) {
         s.presses++;
         // The clerk "writes it down" — same useless reaction regardless of the answer.
         String key = REACTIONS[RANDOM.nextInt(REACTIONS.length)];
-        player.sendMessage(Text.translatableWithFallback(key, "§8[Сотрудник] §7Угу. Так и запишем."), true);
-        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.BLOCK_NOTE_BLOCK_HAT.value(), SoundCategory.AMBIENT, 0.8f, 1.6f);
-        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.ENTITY_VILLAGER_TRADE, SoundCategory.NEUTRAL, 0.7f, 1.1f);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr(key, "§8[Сотрудник] §7Угу. Так и запишем."), true);
+        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, BurmaldaCompat.sound(SoundEvents.NOTE_BLOCK_HAT), SoundSource.AMBIENT, 0.8f, 1.6f);
+        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.VILLAGER_TRADE, SoundSource.NEUTRAL, 0.7f, 1.1f);
         advance(player, s);
     }
 
-    private void advance(ServerPlayerEntity player, Session s) {
+    private void advance(ServerPlayer player, Session s) {
         s.answered++;
         s.idx++;
         if (s.idx >= TOTAL_QUESTIONS) {
@@ -255,48 +260,48 @@ public class DoprosDebuff extends Debuff {
         }
     }
 
-    private void askQuestion(ServerPlayerEntity player, Session s) {
+    private void askQuestion(ServerPlayer player, Session s) {
         s.ticksOnQuestion = 0;
         int qi = s.order[s.idx];
-        player.sendMessage(Text.literal("§8[Сотрудник] §7").append(
-                Text.translatableWithFallback("burmalda.chat.dopros.q." + qi, QUESTIONS[qi])), false);
-        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.ENTITY_VILLAGER_AMBIENT, SoundCategory.NEUTRAL, 1f, 0.8f);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.lit("§8[Сотрудник] §7").append(
+                BurmaldaCompat.tr("burmalda.chat.dopros.q." + qi, QUESTIONS[qi])), false);
+        s.world.playSound(null, s.cx, s.cy + 1, s.cz - 3, SoundEvents.VILLAGER_AMBIENT, SoundSource.NEUTRAL, 1f, 0.8f);
     }
 
-    private void release(ServerPlayerEntity player, Session s) {
+    private void release(ServerPlayer player, Session s) {
         s.released = true;
         // Door stays shut — the player opens it themselves, like any normal door, and walks into the
         // ordinary world right outside. No auto-open, no corridor, no teleport. That's the punchline.
         releaseClerk(s);
-        player.removeStatusEffect(StatusEffects.BLINDNESS);
-        s.world.playSound(null, s.cx, s.cy + 1, s.cz, SoundEvents.ENTITY_VILLAGER_YES, SoundCategory.NEUTRAL, 1.1f, 1f);
+        player.removeEffect(MobEffects.BLINDNESS);
+        s.world.playSound(null, s.cx, s.cy + 1, s.cz, SoundEvents.VILLAGER_YES, SoundSource.NEUTRAL, 1.1f, 1f);
         if (s.timeouts > 0) {
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.release_dirty",
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.release_dirty",
                     "§8[Сотрудник] §7Свободен. Наследил ты, конечно, но свободен."), false);
         } else {
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.release",
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.release",
                     "§8[Сотрудник] §7Свободен. Чист как стекло."), false);
         }
         // Lie #2: brace yourself for a very long way down...
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.stairs",
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.stairs",
                 "§8[Сотрудник] §7Лифт не работает, так что вниз — по лестнице. Этажей много, не торопись."), false);
         // ...the punchline: open that door yourself and you're already in the ordinary world. No descent at all.
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.dopros.doors",
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dopros.doors",
                 "§7[Сотрудник] §8Двери закрываются."), false);
     }
 
     // ── Build ────────────────────────────────────────────────────────────────────
     private void build(Session s) {
-        ServerWorld w = s.world;
+        ServerLevel w = s.world;
         int cx = s.cx, cy = s.cy, cz = s.cz;
-        BlockState black = Blocks.BLACK_CONCRETE.getDefaultState();
+        BlockState black = com.mixaold.burmalda.util.BurmaldaCompat.concrete(net.minecraft.world.item.DyeColor.BLACK).defaultBlockState();
 
         // Hollow 9×9 box: floor cy, interior cy+1..cy+4, ceiling cy+5. Plain concrete — no nether blocks.
         for (int dx = -4; dx <= 4; dx++)
             for (int dz = -4; dz <= 4; dz++) {
-                set(w, cx + dx, cy, cz + dz, Blocks.GRAY_CONCRETE.getDefaultState());
+                set(w, cx + dx, cy, cz + dz, com.mixaold.burmalda.util.BurmaldaCompat.concrete(net.minecraft.world.item.DyeColor.GRAY).defaultBlockState());
                 set(w, cx + dx, cy + 5, cz + dz, black);
-                for (int h = 1; h <= 4; h++) set(w, cx + dx, cy + h, cz + dz, Blocks.AIR.getDefaultState());
+                for (int h = 1; h <= 4; h++) set(w, cx + dx, cy + h, cz + dz, Blocks.AIR.defaultBlockState());
             }
         // Walls.
         for (int d = -4; d <= 4; d++)
@@ -308,31 +313,31 @@ public class DoprosDebuff extends Debuff {
             }
 
         // A single bulb over the table — the classic interrogation-room look. Rest of the room stays dark.
-        set(w, cx, cy + 4, cz - 2, Blocks.LANTERN.getDefaultState().with(Properties.HANGING, true));
+        set(w, cx, cy + 4, cz - 2, Blocks.LANTERN.defaultBlockState().setValue(BlockStateProperties.HANGING, true));
 
         // Table in front of the clerk (north), x=-1..+1 at z=-2 — single concrete slab of a desk.
         for (int dx = -1; dx <= 1; dx++)
-            set(w, cx + dx, cy + 1, cz - 2, Blocks.LIGHT_GRAY_CONCRETE.getDefaultState());
+            set(w, cx + dx, cy + 1, cz - 2, com.mixaold.burmalda.util.BurmaldaCompat.concrete(net.minecraft.world.item.DyeColor.LIGHT_GRAY).defaultBlockState());
 
         // Answer pads: ДА (lime) left, НЕТ (red) right, symmetric in front of the table; labels on top.
         s.yesPos = new BlockPos(cx - 1, cy + 1, cz - 1);
         s.noPos  = new BlockPos(cx + 1, cy + 1, cz - 1);
-        set(w, s.yesPos.getX(), s.yesPos.getY(), s.yesPos.getZ(), Blocks.LIME_CONCRETE.getDefaultState());
-        set(w, s.noPos.getX(),  s.noPos.getY(),  s.noPos.getZ(),  Blocks.RED_CONCRETE.getDefaultState());
+        set(w, s.yesPos.getX(), s.yesPos.getY(), s.yesPos.getZ(), com.mixaold.burmalda.util.BurmaldaCompat.concrete(net.minecraft.world.item.DyeColor.LIME).defaultBlockState());
+        set(w, s.noPos.getX(),  s.noPos.getY(),  s.noPos.getZ(),  com.mixaold.burmalda.util.BurmaldaCompat.concrete(net.minecraft.world.item.DyeColor.RED).defaultBlockState());
         standingSign(w, s.yesPos.getX(), s.yesPos.getY() + 1, s.yesPos.getZ(),
-                Text.translatableWithFallback("burmalda.debuff.dopros.sign.yes", "§a§lДА"));
+                BurmaldaCompat.tr("burmalda.debuff.dopros.sign.yes", "§a§lДА"));
         standingSign(w, s.noPos.getX(), s.noPos.getY() + 1, s.noPos.getZ(),
-                Text.translatableWithFallback("burmalda.debuff.dopros.sign.no", "§c§lНЕТ"));
+                BurmaldaCompat.tr("burmalda.debuff.dopros.sign.no", "§c§lНЕТ"));
 
         // Door in the south wall (x=0, z=+4) — solid dark wood, fully opaque, no glass or grate.
         // Beyond it is simply the real world, exactly as it already was. No corridor, no teleport.
         // (Early escape is already prevented by the seat leash in onPlayerTick, not by the door itself.)
-        BlockState lower = Blocks.DARK_OAK_DOOR.getDefaultState()
-                .with(Properties.HORIZONTAL_FACING, Direction.NORTH)
-                .with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
-        BlockState upper = Blocks.DARK_OAK_DOOR.getDefaultState()
-                .with(Properties.HORIZONTAL_FACING, Direction.NORTH)
-                .with(Properties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
+        BlockState lower = Blocks.DARK_OAK_DOOR.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH)
+                .setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.LOWER);
+        BlockState upper = Blocks.DARK_OAK_DOOR.defaultBlockState()
+                .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH)
+                .setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER);
         s.doorLower = new BlockPos(cx, cy + 1, cz + 4);
         s.doorUpper = new BlockPos(cx, cy + 2, cz + 4);
         set(w, s.doorLower.getX(), s.doorLower.getY(), s.doorLower.getZ(), lower);
@@ -342,55 +347,52 @@ public class DoprosDebuff extends Debuff {
     }
 
     private void spawnClerk(Session s) {
-        ServerWorld world = s.world;
-        VillagerEntity clerk = new VillagerEntity(EntityType.VILLAGER, world);
+        ServerLevel world = s.world;
+        Villager clerk = new Villager(com.mixaold.burmalda.util.BurmaldaEntities.VILLAGER, world);
         // Centered in its own floor cell (cz-2.5), a full cell clear of the wall behind it — spawning
         // exactly on a cell boundary (the old cz-3.0) let half its hitbox clip into the wall and suffocate.
-        clerk.setPos(s.cx + 0.5, s.cy + 1, s.cz - 2.5);
-        //? if >=1.21.5 {
-        /*clerk.setVillagerData(clerk.getVillagerData().withProfession(
-                world.getRegistryManager().getOrThrow(net.minecraft.registry.RegistryKeys.VILLAGER_PROFESSION)
-                        .getOrThrow(VillagerProfession.LIBRARIAN)));
-        *///?} else {
-        clerk.setVillagerData(clerk.getVillagerData().withProfession(VillagerProfession.LIBRARIAN));
-        //?}
-        clerk.setCustomName(Text.translatableWithFallback("burmalda.debuff.dopros.clerk", "§8Сотрудник"));
+        clerk.setPosRaw(s.cx + 0.5, s.cy + 1, s.cz - 2.5);
+        BurmaldaCompat.setVillagerProfession(clerk, world, "librarian");
+        clerk.setCustomName(BurmaldaCompat.tr("burmalda.debuff.dopros.clerk", "§8Сотрудник"));
         clerk.setCustomNameVisible(true);
-        clerk.setAiDisabled(true);
-        clerk.setPersistent();
-        clerk.setYaw(0f); // faces south, toward the suspect
-        clerk.setHeadYaw(0f);
-        world.spawnEntity(clerk);
-        s.clerkUuid = clerk.getUuid();
+        clerk.setNoAi(true);
+        clerk.setPersistenceRequired();
+        com.mixaold.burmalda.util.BurmaldaCompat.setYRot(clerk, 0f); // faces south, toward the suspect
+        clerk.setYHeadRot(0f);
+        world.addFreshEntity(clerk);
+        s.clerkUuid = clerk.getUUID();
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────────
-    private VillagerEntity findClerk(Session s) {
+    private Villager findClerk(Session s) {
         if (s.clerkUuid == null) return null;
-        var e = s.world.getEntity(s.clerkUuid);
-        return e instanceof VillagerEntity v ? v : null;
+        net.minecraft.world.entity.Entity e = s.world.getEntity(s.clerkUuid);
+        return e instanceof Villager ? (Villager) e : null;
     }
 
     /** Hands the clerk back its AI so it just wanders off naturally, like any other villager. */
     private void releaseClerk(Session s) {
-        VillagerEntity clerk = findClerk(s);
-        if (clerk != null) clerk.setAiDisabled(false);
+        Villager clerk = findClerk(s);
+        if (clerk != null) clerk.setNoAi(false);
     }
 
-    private void standingSign(ServerWorld w, int x, int y, int z, Text... lines) {
+    private void standingSign(ServerLevel w, int x, int y, int z, Component... lines) {
         BlockPos p = new BlockPos(x, y, z);
-        if (!w.isInBuildLimit(p)) return;
+        if (!BurmaldaCompat.isInBuildBounds(w, p)) return;
         // Rotation 0 = facing south, readable by the player seated south of the table looking north.
-        w.setBlockState(p, Blocks.DARK_OAK_SIGN.getDefaultState().with(Properties.ROTATION, 0), Block.NOTIFY_LISTENERS);
-        if (w.getBlockEntity(p) instanceof SignBlockEntity sbe) {
-            SignText t = sbe.getFrontText();
-            for (int i = 0; i < lines.length && i < 4; i++) t = t.withMessage(i, lines[i]);
-            sbe.setText(t, true);
+        w.setBlock(p, Blocks.DARK_OAK_SIGN.defaultBlockState().setValue(BlockStateProperties.ROTATION_16, 0), 2);
+        if (w.getBlockEntity(p) instanceof SignBlockEntity) {
+            SignBlockEntity sbe = (SignBlockEntity) w.getBlockEntity(p);
+            Component l0 = lines.length > 0 ? lines[0] : BurmaldaCompat.empty();
+            Component l1 = lines.length > 1 ? lines[1] : BurmaldaCompat.empty();
+            Component l2 = lines.length > 2 ? lines[2] : BurmaldaCompat.empty();
+            Component l3 = lines.length > 3 ? lines[3] : BurmaldaCompat.empty();
+            BurmaldaCompat.setSignLines(sbe, l0, l1, l2, l3);
         }
     }
 
-    private void set(ServerWorld w, int x, int y, int z, BlockState state) {
+    private void set(ServerLevel w, int x, int y, int z, BlockState state) {
         BlockPos p = new BlockPos(x, y, z);
-        if (w.isInBuildLimit(p)) w.setBlockState(p, state, Block.NOTIFY_LISTENERS);
+        if (BurmaldaCompat.isInBuildBounds(w, p)) w.setBlock(p, state, 2);
     }
 }

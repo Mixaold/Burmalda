@@ -1,35 +1,135 @@
 package com.mixaold.burmalda;
 
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
+import com.mixaold.burmalda.advancement.BurmaldaEventCriterion;
 import com.mixaold.burmalda.chat.ActivationHandler;
 import com.mixaold.burmalda.command.DebuffCommand;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffManager;
 import com.mixaold.burmalda.debuff.DebuffRegistry;
 import com.mixaold.burmalda.debuff.group.MagazinZakrytDebuff;
+import com.mixaold.burmalda.debuff.group.YashchikPandoryDebuff;
+import com.mixaold.burmalda.debuff.solo.DoprosDebuff;
 import com.mixaold.burmalda.debuff.solo.NetDebuff;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
+import com.mixaold.burmalda.state.BurmaldaState;
 import com.mixaold.burmalda.timer.DebuffTimer;
+import com.mixaold.burmalda.util.BurmaldaCompat;
 import com.mixaold.burmalda.util.BurmaldaLogger;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.item.BlockItem;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.ActionResult;
+import com.mixaold.burmalda.util.BurmaldaPlatform;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
-public class BurmaldaMod implements ModInitializer {
-
+//? if fabric {
+public class BurmaldaMod implements net.fabricmc.api.ModInitializer {
     public static final String MOD_ID = "burmalda";
 
     @Override
     public void onInitialize() {
-        BurmaldaLogger.init(FabricLoader.getInstance().getGameDir());
+        initCommon();
+    }
+//? } elif forge {
+/*@net.minecraftforge.fml.common.Mod("burmalda")
+public class BurmaldaMod {
+    public static final String MOD_ID = "burmalda";
+
+    //? if >=1.21.4 {
+    public BurmaldaMod(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext ctx) {
+        registerForgeCriterion(ctx);
+        initCommon();
+        if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+            BurmaldaClient.initForge(ctx);
+        }
+    }
+    //? } else {
+    public BurmaldaMod() {
+        //? if >=1.21 {
+        registerForgeCriterionLegacy();
+        //? }
+        initCommon();
+        if (net.minecraftforge.fml.loading.FMLEnvironment.dist == net.minecraftforge.api.distmarker.Dist.CLIENT) {
+            BurmaldaClient.initForgeLegacy();
+        }
+    }
+    //? }
+
+    //? if >=26.2 {
+    private static void registerForgeCriterion(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext ctx) {
+        net.minecraftforge.registries.DeferredRegister<net.minecraft.advancements.triggers.CriterionTrigger<?>> reg =
+                net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(ctx.getModBusGroup());
+    }
+    //? } elif >=1.21.6 {
+    private static void registerForgeCriterion(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext ctx) {
+        net.minecraftforge.registries.DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> reg =
+                net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(ctx.getModBusGroup());
+    }
+    //? } elif >=1.21.4 {
+    private static void registerForgeCriterion(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext ctx) {
+        net.minecraftforge.registries.DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> reg =
+                net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(ctx.getModEventBus());
+    }
+    //? } elif >=1.21 {
+    private static void registerForgeCriterionLegacy() {
+        net.minecraftforge.registries.DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> reg =
+                net.minecraftforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus());
+    }
+    //? }
+*///? } elif neoforge {
+/*@net.neoforged.fml.common.Mod("burmalda")
+public class BurmaldaMod {
+    public static final String MOD_ID = "burmalda";
+
+    public BurmaldaMod(net.neoforged.bus.api.IEventBus modBus) {
+        //? if >=26.2 {
+        net.neoforged.neoforge.registries.DeferredRegister<net.minecraft.advancements.triggers.CriterionTrigger<?>> reg =
+                net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(modBus);
+        //? } elif >=1.21 {
+        net.neoforged.neoforge.registries.DeferredRegister<net.minecraft.advancements.CriterionTrigger<?>> reg =
+                net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.TRIGGER_TYPE, MOD_ID);
+        BurmaldaEventCriterion crit = new BurmaldaEventCriterion();
+        BurmaldaAdvancements.EVENT = crit;
+        reg.register("event", () -> crit);
+        reg.register(modBus);
+        //? }
+        BurmaldaNetwork.registerNeoForge(modBus);
+        initCommon();
+        //? if >=1.21.9 {
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist() == net.neoforged.api.distmarker.Dist.CLIENT) {
+        //? } else {
+        if (net.neoforged.fml.loading.FMLEnvironment.dist == net.neoforged.api.distmarker.Dist.CLIENT) {
+        //? }
+            BurmaldaClient.initNeoForge(modBus);
+        }
+    }
+*///? }
+
+    public static void initCommon() {
+        BurmaldaLogger.init(BurmaldaPlatform.gameDir());
         BurmaldaLogger.info("Initializing Burmalda mod...");
 
+        BurmaldaPlatform.wirePlatformEvents();
         DebuffRegistry.register();
         BurmaldaAdvancements.register();
         BurmaldaNetwork.registerServer();
@@ -46,79 +146,70 @@ public class BurmaldaMod implements ModInitializer {
                 DebuffRegistry.getGroupDebuffs().size() + " group debuffs loaded.");
     }
 
-    private void registerPlayerJoin() {
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+    private static void registerPlayerJoin() {
+        BurmaldaPlatform.onPlayerJoin((player, server) ->
                 server.execute(() -> {
-                    if (com.mixaold.burmalda.state.BurmaldaState.getServerState(server).modActive) {
-                        BurmaldaAdvancements.trigger(handler.player, BurmaldaAdvancements.WELCOME);
+                    if (BurmaldaState.getServerState(server).modActive) {
+                        BurmaldaAdvancements.trigger(player, BurmaldaAdvancements.WELCOME);
                     }
-                    DebuffManager.tryAddToObshchaga(server, handler.player);
+                    DebuffManager.tryAddToObshchaga(server, player);
                 }));
 
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                DebuffManager.onPlayerDisconnect(handler.player));
+        BurmaldaPlatform.onPlayerDisconnect(DebuffManager::onPlayerDisconnect);
     }
 
-    private void registerBlockBreak() {
-        PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
-            if (world.isClient()) return;
-            if (!(player instanceof ServerPlayerEntity sp)) return;
+    private static void registerBlockBreak() {
+        BurmaldaPlatform.onBlockBreak((world, player, pos, state) -> {
+            if (BurmaldaCompat.isClientSide(world)) return;
+            if (!(player instanceof ServerPlayer)) return;
+            ServerPlayer sp = (ServerPlayer) player;
             DebuffManager.onPlayerBlockBreak(sp, pos, state);
-            // Pandora's Box: smashing the treasure chest counts as cracking it open.
-            com.mixaold.burmalda.debuff.group.YashchikPandoryDebuff.handleBreak(
-                    pos, sp, com.mixaold.burmalda.util.BurmaldaCompat.server(sp));
+            YashchikPandoryDebuff.handleBreak(pos, sp, BurmaldaCompat.server(sp));
         });
     }
 
-    /**
-     * Blocks players from opening container screens while MagazinZakrytDebuff is active.
-     * Returning FAIL from UseBlockCallback prevents the block's onUse() from running.
-     */
-    private void registerContainerBlock() {
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClient()) return ActionResult.PASS;
-            if (!MagazinZakrytDebuff.containersBlocked) return ActionResult.PASS;
-
-            var blockState = world.getBlockState(hitResult.getBlockPos());
-            // createScreenHandlerFactory returns non-null only for interactive containers
-            if (blockState.createScreenHandlerFactory(world, hitResult.getBlockPos()) != null) {
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.magazin_zakryt.blocked", "§c[Store Closed] §fClosed. Come back tomorrow."), true);
-                return ActionResult.FAIL;
+    private static void registerContainerBlock() {
+        BurmaldaPlatform.onUseBlock((player, world, hand, hitResult) -> {
+            if (BurmaldaCompat.isClientSide(world)) return false;
+            if (!MagazinZakrytDebuff.containersBlocked) return false;
+            BlockState blockState = world.getBlockState(hitResult.getBlockPos());
+            if (blockState.getMenuProvider(world, hitResult.getBlockPos()) != null) {
+                if (player instanceof ServerPlayer) {
+                    BurmaldaCompat.sendMsg((ServerPlayer) player,
+                            BurmaldaCompat.tr("burmalda.chat.magazin_zakryt.blocked", "\u00a7c[Store Closed] \u00a7fClosed. Come back tomorrow."), true);
+                }
+                return true;
             }
-            return ActionResult.PASS;
+            return false;
         });
 
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClient()) return ActionResult.PASS;
-            if (!(player instanceof ServerPlayerEntity sp)) return ActionResult.PASS;
-            var stack = player.getStackInHand(hand);
+        BurmaldaPlatform.onUseBlock((player, world, hand, hitResult) -> {
+            if (BurmaldaCompat.isClientSide(world)) return false;
+            if (!(player instanceof ServerPlayer)) return false;
+            ServerPlayer sp = (ServerPlayer) player;
+            ItemStack stack = player.getItemInHand(hand);
             if (stack.getItem() instanceof BlockItem) {
-                Debuff d = DebuffManager.getActiveDebuff(sp.getUuid());
-                if (d instanceof NetDebuff netDebuff) netDebuff.triggerExternal();
+                Debuff d = DebuffManager.getActiveDebuff(sp.getUUID());
+                if (d instanceof NetDebuff) ((NetDebuff) d).triggerExternal();
             }
-            return ActionResult.PASS;
+            return false;
         });
 
-        // Pandora's Box: flipping the hidden lever-key unlocks the chest; opening the unlocked chest
-        // wins. A locked chest is blocked (FAIL cancels the interaction).
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClient()) return ActionResult.PASS;
-            if (player instanceof ServerPlayerEntity sp
-                    && com.mixaold.burmalda.debuff.group.YashchikPandoryDebuff.handleUse(
-                        hitResult.getBlockPos(), sp, com.mixaold.burmalda.util.BurmaldaCompat.server(sp))) {
-                return ActionResult.FAIL;
+        BurmaldaPlatform.onUseBlock((player, world, hand, hitResult) -> {
+            if (BurmaldaCompat.isClientSide(world)) return false;
+            if (player instanceof ServerPlayer) {
+                ServerPlayer sp = (ServerPlayer) player;
+                return YashchikPandoryDebuff.handleUse(hitResult.getBlockPos(), sp, BurmaldaCompat.server(sp));
             }
-            return ActionResult.PASS;
+            return false;
         });
 
-        // Interrogation: clicking the ДА / НЕТ answer pads logs an answer.
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClient()) return ActionResult.PASS;
-            if (player instanceof ServerPlayerEntity sp
-                    && com.mixaold.burmalda.debuff.solo.DoprosDebuff.handleUse(hitResult.getBlockPos(), sp)) {
-                return ActionResult.FAIL;
+        BurmaldaPlatform.onUseBlock((player, world, hand, hitResult) -> {
+            if (BurmaldaCompat.isClientSide(world)) return false;
+            if (player instanceof ServerPlayer) {
+                return DoprosDebuff.handleUse(hitResult.getBlockPos(), (ServerPlayer) player);
             }
-            return ActionResult.PASS;
+            return false;
         });
     }
 }

@@ -3,46 +3,48 @@ package com.mixaold.burmalda.debuff.solo;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.component.type.WrittenBookContentComponent;
-import net.minecraft.enchantment.Enchantment;
-import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.mob.SkeletonEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryKeys;
-import net.minecraft.registry.entry.RegistryEntry;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.RawFilteredPair;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+//? if >=1.21.11 {
+/*import net.minecraft.world.entity.monster.skeleton.Skeleton;
+*///? } else {
+import net.minecraft.world.entity.monster.Skeleton;
+//? }
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
 public class KollektoryDebuff extends Debuff {
 
-    private static final int TASK_DURATION = 600; // 30 sec
+    private static final int TASK_DURATION = 600;
     private static final Random RANDOM = new Random();
 
-    private record Task(String id, TaskCheck check) {}
     @FunctionalInterface
-    private interface TaskCheck { boolean test(ServerPlayerEntity p, boolean prevOnGround); }
+    private interface TaskCheck { boolean test(ServerPlayer p, boolean prevOnGround); }
+
+    private static final class Task {
+        final String id;
+        final TaskCheck check;
+        Task(String id, TaskCheck check) { this.id = id; this.check = check; }
+    }
 
     private static final Task[] TASKS = {
-        new Task("water",  (p, pg) -> p.isTouchingWater()),
+        new Task("water",  (p, pg) -> p.isInWater()),
         new Task("lava",   (p, pg) -> p.isInLava()),
-        new Task("sneak",  (p, pg) -> p.isSneaking()),
-        new Task("jump",   (p, pg) -> pg && !p.isOnGround() && p.getVelocity().y > 0),
-        new Task("sky",    (p, pg) -> com.mixaold.burmalda.util.BurmaldaCompat.world(p).isSkyVisible(p.getBlockPos())),
+        new Task("sneak",  (p, pg) -> p.isShiftKeyDown()),
+        new Task("jump",   (p, pg) -> pg && !com.mixaold.burmalda.util.BurmaldaCompat.onGround(p) && p.getDeltaMovement().y > 0),
+        new Task("sky",    (p, pg) -> BurmaldaCompat.world(p).canSeeSky(p.blockPosition())),
         new Task("high",   (p, pg) -> p.getY() > 100),
         new Task("near",   KollektoryDebuff::nearOtherPlayer),
         new Task("low",    (p, pg) -> p.getY() < 30),
@@ -56,61 +58,52 @@ public class KollektoryDebuff extends Debuff {
 
     public KollektoryDebuff() {
         super("kollektory", "Debt Collectors",
-                "Task every 30 sec. Fail it — they come for you",
+                "Task every 30 sec. Fail it - they come for you",
                 DebuffType.SOLO);
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         currentTask = RANDOM.nextInt(TASKS.length);
         taskCompleted = false;
-        prevOnGround = player.isOnGround();
+        prevOnGround = com.mixaold.burmalda.util.BurmaldaCompat.onGround(player);
         pendingDeathAnnouncement = false;
         collectorIds.clear();
         giveBook(player);
-        spawnCollectors(player); // present from the start — and they stick around until the debuff ends
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.kollektory.task", "§c[Collectors] §fTask: §f%s",
+        spawnCollectors(player);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.kollektory.task", "\u00a7c[Collectors] \u00a7fTask: \u00a7f%s",
                 taskText(currentTask)), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        removeBook(player);
-        // Collectors are NOT removed — they stay in the world even after the debuff ends.
-    }
+    public void onEnd(ServerPlayer player) { removeBook(player); }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        if (pendingDeathAnnouncement && player.isAlive() && !player.isDead()) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        if (pendingDeathAnnouncement && player.isAlive() && !player.isDeadOrDying()) {
             BurmaldaNetwork.sendAnnouncement(player, "burmalda.kollektory.announce_title", "burmalda.kollektory.announce_body");
             updateBook(player);
             pendingDeathAnnouncement = false;
         }
 
-        boolean onGround = player.isOnGround();
-
-        if (!taskCompleted && TASKS[currentTask].check().test(player, prevOnGround)) {
+        boolean onGround = com.mixaold.burmalda.util.BurmaldaCompat.onGround(player);
+        if (!taskCompleted && TASKS[currentTask].check.test(player, prevOnGround)) {
             taskCompleted = true;
         }
         prevOnGround = onGround;
 
-        // Actionbar countdown
         if (ticksActive % 20 == 0) {
             int elapsed = ticksActive % TASK_DURATION;
             int remaining = (TASK_DURATION - elapsed) / 20;
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.kollektory.countdown",
-                    "§c[Collectors] §f%s §7— %s sec", taskText(currentTask), remaining), true);
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.kollektory.countdown",
+                    "\u00a7c[Collectors] \u00a7f%s \u00a77- %s sec", taskText(currentTask), remaining), true);
         }
 
-        // Task cycle end
         if (ticksActive % TASK_DURATION == 0 && ticksActive > 0) {
-            // Collectors NEVER vanish. Every failed task simply piles ANOTHER squad on top of the
-            // last (capped only so a marathon session can't melt the server).
             if (!taskCompleted) {
                 if (collectorIds.size() < 40) spawnCollectors(player);
                 pendingDeathAnnouncement = true;
             }
-
             int next = currentTask;
             if (TASKS.length > 1) {
                 while (next == currentTask) next = RANDOM.nextInt(TASKS.length);
@@ -118,84 +111,74 @@ public class KollektoryDebuff extends Debuff {
             currentTask = next;
             taskCompleted = false;
             updateBook(player);
-            player.sendMessage(Text.translatableWithFallback("burmalda.chat.kollektory.new_task", "§c[Collectors] §fNew task: §f%s", taskText(currentTask)), false);
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.kollektory.new_task", "\u00a7c[Collectors] \u00a7fNew task: \u00a7f%s", taskText(currentTask)), false);
         }
     }
 
-    private void spawnCollectors(ServerPlayerEntity player) {
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        //? if >=1.21.2 {
-        /*var enchantReg = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getRegistryManager().getOrThrow(RegistryKeys.ENCHANTMENT);
-        *///? } else
-        var enchantReg = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getRegistryManager().getWrapperOrThrow(RegistryKeys.ENCHANTMENT);
-        RegistryEntry<Enchantment> powerEntry = enchantReg.getOrThrow(Enchantments.POWER);
-
+    private void spawnCollectors(ServerPlayer player) {
+        ServerLevel world = BurmaldaCompat.world(player);
         for (int i = 0; i < 3; i++) {
-            SkeletonEntity skeleton = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.SKELETON, world);
+            Skeleton skeleton = BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.SKELETON, world);
             if (skeleton == null) continue;
 
             double ox = (i - 1) * 3.0;
-            skeleton.setPosition(player.getX() + ox, player.getY(), player.getZ() + 3);
+            skeleton.setPos(player.getX() + ox, player.getY(), player.getZ() + 3);
 
-            skeleton.equipStack(EquipmentSlot.HEAD,  new ItemStack(Items.NETHERITE_HELMET));
-            skeleton.equipStack(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
-            skeleton.equipStack(EquipmentSlot.LEGS,  new ItemStack(Items.NETHERITE_LEGGINGS));
-            skeleton.equipStack(EquipmentSlot.FEET,  new ItemStack(Items.NETHERITE_BOOTS));
+            skeleton.setItemSlot(EquipmentSlot.HEAD,  new ItemStack(Items.NETHERITE_HELMET));
+            skeleton.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.NETHERITE_CHESTPLATE));
+            skeleton.setItemSlot(EquipmentSlot.LEGS,  new ItemStack(Items.NETHERITE_LEGGINGS));
+            skeleton.setItemSlot(EquipmentSlot.FEET,  new ItemStack(Items.NETHERITE_BOOTS));
 
             ItemStack bow = new ItemStack(Items.BOW);
-            bow.addEnchantment(powerEntry, 5);
-            skeleton.equipStack(EquipmentSlot.MAINHAND, bow);
+            BurmaldaCompat.enchantPower(player, bow, 5);
+            skeleton.setItemSlot(EquipmentSlot.MAINHAND, bow);
 
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                skeleton.setEquipmentDropChance(slot, 0.0f);
+                skeleton.setDropChance(slot, 0.0f);
             }
 
-            skeleton.addStatusEffect(new StatusEffectInstance(StatusEffects.STRENGTH, Integer.MAX_VALUE, 2, false, false));
-            skeleton.setCustomName(Text.translatableWithFallback("burmalda.kollektory.collector_name", "§c[COLLECTOR]"));
+            skeleton.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effStrength(), Integer.MAX_VALUE, 2, false, false));
+            skeleton.setCustomName(BurmaldaCompat.tr("burmalda.kollektory.collector_name", "\u00a7c[COLLECTOR]"));
             skeleton.setCustomNameVisible(true);
-            skeleton.setGlowing(true);
-            skeleton.setPersistent();
+            com.mixaold.burmalda.util.BurmaldaCompat.setGlowing(skeleton, true);
+            skeleton.setPersistenceRequired();
             skeleton.setTarget(player);
 
-            world.spawnEntity(skeleton);
+            world.addFreshEntity(skeleton);
             collectorIds.add(skeleton.getId());
         }
-
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.kollektory.punish", "§4THEY §c— came to punish you."), true);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.kollektory.punish", "\u00a74THEY \u00a7c- came to punish you."), true);
     }
 
-
-    private static Text taskText(int index) {
-        String id = TASKS[index].id();
-        return Text.translatableWithFallback("burmalda.kollektory.task." + id, id);
+    private static Component taskText(int index) {
+        String id = TASKS[index].id;
+        return BurmaldaCompat.tr("burmalda.kollektory.task." + id, id);
     }
 
-    private static boolean nearOtherPlayer(ServerPlayerEntity player, boolean prevOnGround) {
-        for (ServerPlayerEntity other : com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().getPlayerList()) {
-            if (!other.getUuid().equals(player.getUuid()) && other.distanceTo(player) < 3.0) return true;
+    private static boolean nearOtherPlayer(ServerPlayer player, boolean prevOnGround) {
+        for (ServerPlayer other : BurmaldaCompat.server(player).getPlayerList().getPlayers()) {
+            if (!other.getUUID().equals(player.getUUID()) && other.distanceTo(player) < 3.0) return true;
         }
         return false;
     }
 
-    private void giveBook(ServerPlayerEntity player) {
-        player.getInventory().offerOrDrop(buildBook());
-    }
+    private void giveBook(ServerPlayer player) { com.mixaold.burmalda.util.BurmaldaCompat.giveOrDrop(player, buildBook()); }
 
-    private void updateBook(ServerPlayerEntity player) {
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            if (isCollectorBook(player.getInventory().getStack(i))) {
-                player.getInventory().setStack(i, buildBook());
-                player.playerScreenHandler.syncState();
+    private void updateBook(ServerPlayer player) {
+        for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getContainerSize(); i++) {
+            if (isCollectorBook(com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i))) {
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(i, buildBook());
+                com.mixaold.burmalda.util.BurmaldaCompat.syncInventory(player);
                 return;
             }
         }
-        player.getInventory().offerOrDrop(buildBook());
+        com.mixaold.burmalda.util.BurmaldaCompat.giveOrDrop(player, buildBook());
     }
 
-    private void removeBook(ServerPlayerEntity player) {
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            if (isCollectorBook(player.getInventory().getStack(i))) {
-                player.getInventory().setStack(i, ItemStack.EMPTY);
+    private void removeBook(ServerPlayer player) {
+        for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getContainerSize(); i++) {
+            if (isCollectorBook(com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i))) {
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(i, ItemStack.EMPTY);
                 break;
             }
         }
@@ -203,33 +186,20 @@ public class KollektoryDebuff extends Debuff {
 
     private ItemStack buildBook() {
         ItemStack book = new ItemStack(Items.WRITTEN_BOOK);
-
-        NbtCompound tag = new NbtCompound();
-        tag.putBoolean("burmalda_collector", true);
-        book.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(tag));
-
-        Text page = Text.empty()
-                .append(Text.translatableWithFallback("burmalda.kollektory.book.req", "☠ Requirement:").formatted(Formatting.DARK_RED))
-                .append(Text.literal("\n\n"))
+        BurmaldaCompat.setCustomTagBool(book, "burmalda_collector", true);
+        Component page = BurmaldaCompat.empty()
+                .append(BurmaldaCompat.tr("burmalda.kollektory.book.req", "\u2620 Requirement:").withStyle(ChatFormatting.DARK_RED))
+                .append(BurmaldaCompat.lit("\n\n"))
                 .append(taskText(currentTask))
-                .append(Text.literal("\n\n"))
-                .append(Text.translatableWithFallback("burmalda.kollektory.book.time", "Time limit: 30 seconds").formatted(Formatting.DARK_GRAY))
-                .append(Text.literal("\n\n"))
-                .append(Text.translatableWithFallback("burmalda.kollektory.book.fail", "Fail — and they come for you.").formatted(Formatting.DARK_RED));
-        WrittenBookContentComponent content = new WrittenBookContentComponent(
-                RawFilteredPair.of("Collectors"),
-                "Collectors",
-                0,
-                List.of(RawFilteredPair.of(page)),
-                true);
-        book.set(DataComponentTypes.WRITTEN_BOOK_CONTENT, content);
-
+                .append(BurmaldaCompat.lit("\n\n"))
+                .append(BurmaldaCompat.tr("burmalda.kollektory.book.time", "Time limit: 30 seconds").withStyle(ChatFormatting.DARK_GRAY))
+                .append(BurmaldaCompat.lit("\n\n"))
+                .append(BurmaldaCompat.tr("burmalda.kollektory.book.fail", "Fail - and they come for you.").withStyle(ChatFormatting.DARK_RED));
+        BurmaldaCompat.setWrittenBook(book, "Collectors", "Collectors", Collections.singletonList(page));
         return book;
     }
 
     private static boolean isCollectorBook(ItemStack stack) {
-        if (!stack.isOf(Items.WRITTEN_BOOK)) return false;
-        NbtComponent data = stack.get(DataComponentTypes.CUSTOM_DATA);
-        return data != null && data.copyNbt().contains("burmalda_collector");
+        return stack.getItem() == Items.WRITTEN_BOOK && BurmaldaCompat.hasCustomTagBool(stack, "burmalda_collector");
     }
 }

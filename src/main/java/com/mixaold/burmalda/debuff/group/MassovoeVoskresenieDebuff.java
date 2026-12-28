@@ -1,16 +1,21 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.mob.ZombieEntity;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+//? if >=1.21.11 {
+/*import net.minecraft.world.entity.monster.zombie.Zombie;
+*///? } else {
+import net.minecraft.world.entity.monster.Zombie;
+//? }
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -34,23 +39,23 @@ public class MassovoeVoskresenieDebuff extends Debuff {
         spawnedZombies.clear();
         done = false;
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
             int count = 5 + RANDOM.nextInt(6);
             for (int i = 0; i < count; i++) {
-                ZombieEntity zombie = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.ZOMBIE, world);
+                Zombie zombie = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.ZOMBIE, world);
                 if (zombie == null) continue;
                 double ox = (RANDOM.nextDouble() - 0.5) * 16;
                 double oz = (RANDOM.nextDouble() - 0.5) * 16;
-                zombie.setPosition(player.getX() + ox, player.getY(), player.getZ() + oz);
+                zombie.setPos(player.getX() + ox, player.getY(), player.getZ() + oz);
                 zombie.setTarget(player);
-                zombie.setPersistent();
-                world.spawnEntity(zombie);
-                spawnedZombies.add(zombie.getUuid());
+                zombie.setPersistenceRequired();
+                world.addFreshEntity(zombie);
+                spawnedZombies.add(zombie.getUUID());
             }
         }
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.massovoe_voskreseniye.start",
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.massovoe_voskreseniye.start",
                         "§4[Массовое воскрешение] §fМёртвые снова ходят."), false);
     }
 
@@ -61,7 +66,7 @@ public class MassovoeVoskresenieDebuff extends Debuff {
 
         for (UUID uuid : spawnedZombies) {
             boolean found = false;
-            for (ServerWorld world : server.getWorlds()) {
+            for (ServerLevel world : server.getAllLevels()) {
                 Entity e = world.getEntity(uuid);
                 if (e != null && e.isAlive()) {
                     found = true;
@@ -73,11 +78,11 @@ public class MassovoeVoskresenieDebuff extends Debuff {
 
         // All zombies dead or removed
         done = true;
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendGroupDebuffDone(player);
         }
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.massovoe_voskreseniye.done",
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.massovoe_voskreseniye.done",
                         "§a[Mass Resurrection] §fAll the dead have been put to rest."), false);
     }
 }

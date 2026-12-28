@@ -1,12 +1,13 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.mob.MobEntity;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.Box;
-
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.phys.AABB;
 import java.util.List;
 
 public class GravitatsionnyShormDebuff extends Debuff {
@@ -23,13 +24,13 @@ public class GravitatsionnyShormDebuff extends Debuff {
     public void onGroupTick(MinecraftServer server, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            Box box = Box.of(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 100, 30, 100);
-            List<MobEntity> mobs = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesByClass(
-                    MobEntity.class, box, e -> e.isAlive() && !e.isRemoved());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            AABB box = com.mixaold.burmalda.util.BurmaldaCompat.aabbOfSize(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 100, 30, 100);
+            List<Mob> mobs = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesOfClass(
+                    Mob.class, box, e -> e.isAlive() && !com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(e));
 
-            for (MobEntity mob : mobs) {
-                mob.setVelocity(mob.getVelocity().x, 2.0, mob.getVelocity().z);
+            for (Mob mob : mobs) {
+                mob.setDeltaMovement(mob.getDeltaMovement().x, 2.0, mob.getDeltaMovement().z);
                 com.mixaold.burmalda.util.BurmaldaCompat.markVelocityDirty(mob);
             }
         }

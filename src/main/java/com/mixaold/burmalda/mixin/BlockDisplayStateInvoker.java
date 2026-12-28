@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.mixin;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.decoration.DisplayEntity;
+//? if >=1.20.1 {
+import net.minecraft.world.entity.Display;
+import net.minecraft.world.level.block.state.BlockState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
-/** Exposes BlockDisplayEntity's private {@code setBlockState} so drone parts can pick their block in code. */
-@Mixin(DisplayEntity.BlockDisplayEntity.class)
+@Mixin(Display.BlockDisplay.class)
 public interface BlockDisplayStateInvoker {
     @Invoker("setBlockState")
     void burmalda$setBlockState(BlockState state);
 }
+//? }

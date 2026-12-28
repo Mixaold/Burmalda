@@ -1,11 +1,12 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerPlayer;
 import java.util.List;
 import java.util.Random;
 
@@ -33,22 +34,22 @@ public class LotereaSmertiDebuff extends Debuff {
     }
 
     private void runLottery(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
 
-        ServerPlayerEntity victim = players.get(RANDOM.nextInt(players.size()));
+        ServerPlayer victim = players.get(RANDOM.nextInt(players.size()));
 
-        for (ServerPlayerEntity p : players) {
+        for (ServerPlayer p : players) {
             if (p == victim) {
-                com.mixaold.burmalda.util.BurmaldaCompat.damage(p, com.mixaold.burmalda.util.BurmaldaCompat.world(p).getDamageSources().generic(), 15f);
-                p.sendMessage(Text.translatableWithFallback("burmalda.chat.lotereya_smerti.loser", "§c[☠ Death Lottery] §fYOU LOST!"), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.damage(p, BurmaldaCompat.genericDamage(com.mixaold.burmalda.util.BurmaldaCompat.world(p)), 15f);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(p, BurmaldaCompat.tr("burmalda.chat.lotereya_smerti.loser", "§c[☠ Death Lottery] §fYOU LOST!"), false);
             } else {
                 p.setHealth(p.getMaxHealth());
-                p.sendMessage(Text.translatableWithFallback("burmalda.chat.lotereya_smerti.winner", "§a[☠ Death Lottery] §fLucky! Sucker is — §e%s", victim.getName().getString()), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(p, BurmaldaCompat.tr("burmalda.chat.lotereya_smerti.winner", "§a[☠ Death Lottery] §fLucky! Sucker is — §e%s", victim.getName().getString()), false);
             }
         }
 
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.lotereya_smerti.broadcast", "§c[Burmalda] ☠ §e%s §fdrew death!", victim.getName().getString()), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.lotereya_smerti.broadcast", "§c[Burmalda] ☠ §e%s §fdrew death!", victim.getName().getString()), false);
     }
 }

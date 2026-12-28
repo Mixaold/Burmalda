@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="${loader_range}"
+license="MIT"
+issueTrackerURL="https://github.com/Mixaold/Burmalda/issues"
+
+[[mods]]
+modId="${id}"
+version="${version}"
+displayName="${name}"
+displayURL="https://github.com/Mixaold/Burmalda"
+logoFile="assets/burmalda/icon.png"
+authors="Mixaold"
+description='''Burmalda - chaotic solo & group debuff randomizer every 3 minutes.'''
+
+[[mixins]]
+config="burmalda.mixins.json"
+
+[[dependencies.${id}]]
+    modId="${loader_id}"
+    type="required"
+    versionRange="${loader_dep_range}"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft}"
+    ordering="NONE"
+    side="BOTH"

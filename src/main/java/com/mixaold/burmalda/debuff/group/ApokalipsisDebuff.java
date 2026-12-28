@@ -1,13 +1,14 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LightningEntity;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import java.util.Random;
 
 public class ApokalipsisDebuff extends Debuff {
@@ -25,16 +26,16 @@ public class ApokalipsisDebuff extends Debuff {
     public void onGroupTick(MinecraftServer server, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-            if (world.getRegistryKey() != net.minecraft.world.World.OVERWORLD) continue;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+            if (world.dimension() != net.minecraft.world.level.Level.OVERWORLD) continue;
             double ox = (RANDOM.nextDouble() - 0.5) * 60;
             double oz = (RANDOM.nextDouble() - 0.5) * 60;
 
-            LightningEntity lightning = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.LIGHTNING_BOLT, world);
+            LightningBolt lightning = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.LIGHTNING_BOLT, world);
             if (lightning != null) {
-                lightning.refreshPositionAfterTeleport(player.getX() + ox, player.getY(), player.getZ() + oz);
-                world.spawnEntity(lightning);
+                lightning.setPos(player.getX() + ox, player.getY(), player.getZ() + oz);
+                world.addFreshEntity(lightning);
             }
         }
     }

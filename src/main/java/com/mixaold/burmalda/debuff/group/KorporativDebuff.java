@@ -2,10 +2,10 @@ package com.mixaold.burmalda.debuff.group;
 
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 
 public class KorporativDebuff extends Debuff {
 
@@ -27,20 +27,20 @@ public class KorporativDebuff extends Debuff {
 
     @Override
     public void onGroupEnd(MinecraftServer server) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            p.removeStatusEffect(StatusEffects.NAUSEA);
-            p.removeStatusEffect(StatusEffects.SPEED);
-            p.removeStatusEffect(StatusEffects.JUMP_BOOST);
-            p.removeStatusEffect(StatusEffects.SLOWNESS);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.removeEffect(com.mixaold.burmalda.util.BurmaldaCompat.effNausea());
+            p.removeEffect(com.mixaold.burmalda.util.BurmaldaCompat.effSpeed());
+            p.removeEffect(com.mixaold.burmalda.util.BurmaldaCompat.effJumpBoost());
+            p.removeEffect(com.mixaold.burmalda.util.BurmaldaCompat.effSlowness());
         }
     }
 
     private void applyEffects(MinecraftServer server) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            p.addStatusEffect(new StatusEffectInstance(StatusEffects.NAUSEA, 250, 0, false, true));
-            p.addStatusEffect(new StatusEffectInstance(StatusEffects.SPEED, 250, 1, false, true));
-            p.addStatusEffect(new StatusEffectInstance(StatusEffects.JUMP_BOOST, 250, 2, false, true));
-            p.addStatusEffect(new StatusEffectInstance(StatusEffects.SLOWNESS, 250, 1, false, true));
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            p.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effNausea(), 250, 0, false, true));
+            p.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effSpeed(), 250, 1, false, true));
+            p.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effJumpBoost(), 250, 2, false, true));
+            p.addEffect(new MobEffectInstance(com.mixaold.burmalda.util.BurmaldaCompat.effSlowness(), 250, 1, false, true));
         }
     }
 }

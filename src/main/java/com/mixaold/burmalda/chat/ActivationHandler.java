@@ -1,20 +1,22 @@
 package com.mixaold.burmalda.chat;
 
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
+import com.mixaold.burmalda.debuff.Debuff;
+import com.mixaold.burmalda.debuff.DebuffManager;
+import com.mixaold.burmalda.debuff.solo.SobesedovanieDebuff;
+import com.mixaold.burmalda.menu.MenuWhitelist;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
 import com.mixaold.burmalda.state.BurmaldaState;
 import com.mixaold.burmalda.timer.DebuffTimer;
+import com.mixaold.burmalda.util.BurmaldaCompat;
 import com.mixaold.burmalda.util.BurmaldaLogger;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import com.mixaold.burmalda.util.BurmaldaPlatform;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.MutableText;
-import net.minecraft.text.Text;
-import net.minecraft.text.TextColor;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -24,102 +26,74 @@ public class ActivationHandler {
     private static boolean awaitingConfirmation = false;
     private static final Random RANDOM = new Random();
 
-    // ── Guide / start flow ────────────────────────────────────────────────────
     private static final Set<UUID> pendingPlayers  = new HashSet<>();
     private static final Set<UUID> readyPlayers    = new HashSet<>();
     private static boolean   countdownStarted = false;
     private static int       countdownTicks   = -1;
     private static MinecraftServer pendingServer    = null;
     private static String    pendingActivator = "???";
-    // Who launched Burmalda this session — basis of the menu access gate.
     private static UUID      activatorUuid    = null;
 
-    /**
-     * Owner tier — may open the menu AND manage its whitelist. A grief guard: only these can
-     * grant menu access to others. Operators (perm level ≥2), or whoever activated Burmalda this
-     * session (covers the singleplayer/host owner who typed the trigger, even with cheats off).
-     */
-    public static boolean canManageWhitelist(ServerPlayerEntity p) {
+    public static boolean canManageWhitelist(ServerPlayer p) {
         if (p == null) return false;
-        if (p.isCreativeLevelTwoOp()) return true; // op level ≥2 — uniform across all versions
-        if (p.getUuid().equals(activatorUuid)) return true;
+        if (BurmaldaCompat.isGamemasterOp(p)) return true;
+        if (p.getUUID().equals(activatorUuid)) return true;
         return pendingActivator != null && pendingActivator.equals(p.getName().getString());
     }
 
-    /** Who may open / use the debuff-assignment menu — owner tier, or anyone the owner whitelisted. */
-    public static boolean canUseMenu(ServerPlayerEntity p) {
+    public static boolean canUseMenu(ServerPlayer p) {
         if (p == null) return false;
         if (canManageWhitelist(p)) return true;
-        return com.mixaold.burmalda.menu.MenuWhitelist.contains(p.getName().getString());
+        return MenuWhitelist.contains(p.getName().getString());
     }
 
-    // ── World-join greeting — по одному на каждого игрока ────────────────────
-    // UUID → время когда отправить (ms)
     private static final Map<UUID, Long> pendingGreetings = new HashMap<>();
 
     private static final String[] MEME_PHRASE_KEYS = {
-            "burmalda.chat.phrase.0",
-            "burmalda.chat.phrase.1",
-            "burmalda.chat.phrase.2",
-            "burmalda.chat.phrase.3",
-            "burmalda.chat.phrase.4",
-            "burmalda.chat.phrase.5",
-            "burmalda.chat.phrase.6",
-            "burmalda.chat.phrase.7",
-            "burmalda.chat.phrase.8",
+            "burmalda.chat.phrase.0", "burmalda.chat.phrase.1", "burmalda.chat.phrase.2",
+            "burmalda.chat.phrase.3", "burmalda.chat.phrase.4", "burmalda.chat.phrase.5",
+            "burmalda.chat.phrase.6", "burmalda.chat.phrase.7", "burmalda.chat.phrase.8",
             "burmalda.chat.phrase.9"
     };
 
     public static void register() {
+        BurmaldaPlatform.onServerStarting(server -> pendingGreetings.clear());
 
-        // ── Reset pending greetings on each world/server start ───────────────
-        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
-            pendingGreetings.clear();
-        });
+        BurmaldaPlatform.onChat((sender, content) -> {
+            MinecraftServer server = BurmaldaCompat.server(sender);
+            if (server == null) return;
 
-        // ── Chat listener ─────────────────────────────────────────────────────
-        ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) -> {
-            String content = message.getSignedContent();
-            MinecraftServer server = com.mixaold.burmalda.util.BurmaldaCompat.server(sender);
+            server.execute(() -> SobesedovanieDebuff.handleChat(sender));
 
-            // If this player is in a Job Interview, their message is the answer the HR is waiting for.
-            server.execute(() -> com.mixaold.burmalda.debuff.solo.SobesedovanieDebuff.handleChat(sender));
-
-            // Let the active debuffs react to chat (e.g. military roll-call). Both the player's own
-            // solo debuff and the active group debuff get a shot.
             server.execute(() -> {
-                com.mixaold.burmalda.debuff.Debuff solo =
-                        com.mixaold.burmalda.debuff.DebuffManager.getActiveDebuff(sender.getUuid());
+                Debuff solo = DebuffManager.getActiveDebuff(sender.getUUID());
                 if (solo != null) solo.onChat(sender, content, server);
-                com.mixaold.burmalda.debuff.Debuff grp =
-                        com.mixaold.burmalda.debuff.DebuffManager.getActiveGroupDebuff();
+                Debuff grp = DebuffManager.getActiveGroupDebuff();
                 if (grp != null) grp.onChat(sender, content, server);
             });
 
-            if (content.equalsIgnoreCase("start") || content.equalsIgnoreCase("пошла возня")) {
+            if (content.equalsIgnoreCase("start") || content.equalsIgnoreCase("\u043f\u043e\u0448\u043b\u0430 \u0432\u043e\u0437\u043d\u044f")) {
                 awaitingConfirmation = true;
-                server.execute(() -> server.getPlayerManager().broadcast(
-                        Text.translatable("burmalda.chat.confirm_prompt"), false));
+                server.execute(() -> BurmaldaCompat.broadcast(server, BurmaldaCompat.tr("burmalda.chat.confirm_prompt"), false));
                 return;
             }
 
-            if (awaitingConfirmation && (content.equalsIgnoreCase("burmalda") || content.equalsIgnoreCase("бурмалда"))) {
+            if (awaitingConfirmation && (content.equalsIgnoreCase("burmalda") || content.equalsIgnoreCase("\u0431\u0443\u0440\u043c\u0430\u043b\u0434\u0430"))) {
                 BurmaldaState state = BurmaldaState.getServerState(server);
                 if (!state.modActive) {
                     awaitingConfirmation = false;
                     pendingActivator = sender.getName().getString();
-                    activatorUuid = sender.getUuid();
+                    activatorUuid = sender.getUUID();
                     openGuideForAll(server);
                     BurmaldaLogger.info("Guide opened by " + pendingActivator);
                 } else {
                     awaitingConfirmation = false;
-                    sender.sendMessage(Text.literal("§c[Burmalda] ").append(Text.translatable("burmalda.chat.already_active")), false);
+                    BurmaldaCompat.sendMsg(sender, BurmaldaCompat.lit("\u00a7c[Burmalda] ").append(BurmaldaCompat.tr("burmalda.chat.already_active")), false);
                 }
             }
         });
 
-        // ── Server tick: countdown to actual mod start + greeting delay ───────
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
+        BurmaldaPlatform.onServerTick(server -> {
             if (countdownTicks > 0) {
                 countdownTicks--;
                 if (countdownTicks == 0) {
@@ -132,7 +106,7 @@ public class ActivationHandler {
                 while (it.hasNext()) {
                     Map.Entry<UUID, Long> entry = it.next();
                     if (now >= entry.getValue()) {
-                        ServerPlayerEntity gp = server.getPlayerManager().getPlayer(entry.getKey());
+                        ServerPlayer gp = server.getPlayerList().getPlayer(entry.getKey());
                         if (gp != null) sendMixaoldGreeting(gp);
                         it.remove();
                     }
@@ -140,47 +114,43 @@ public class ActivationHandler {
             }
         });
 
-        // ── Player join: schedule Mixaold greeting for this player in 2 s ───────────────
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            pendingGreetings.put(handler.player.getUuid(), System.currentTimeMillis() + 2000L);
-        });
+        BurmaldaPlatform.onPlayerJoin((player, server) ->
+                pendingGreetings.put(player.getUUID(), System.currentTimeMillis() + 2000L));
 
-        // ── No-permission command so the clickable chat phrase can start the mod ──
-        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, ra, env) ->
-            dispatcher.register(net.minecraft.server.command.CommandManager.literal("burmalda_start")
-                .executes(ctx -> {
-                    ServerPlayerEntity p = ctx.getSource().getPlayer();
-                    requestActivation(ctx.getSource().getServer(), p != null ? p.getName().getString() : "Server");
-                    return 1;
-                })));
+        BurmaldaPlatform.onRegisterCommands(dispatcher ->
+                dispatcher.register(Commands.literal("burmalda_start")
+                        .executes(ctx -> {
+                            ServerPlayer p = ctx.getSource().getEntity() instanceof ServerPlayer ? (ServerPlayer) ctx.getSource().getEntity() : null;
+                            requestActivation(ctx.getSource().getServer(), p != null ? p.getName().getString() : "Server");
+                            return 1;
+                        })));
 
-        // ── Player disconnect: remove from pending, re-check ──────────────────
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID uuid = handler.player.getUuid();
+        BurmaldaPlatform.onPlayerDisconnect(player -> {
+            UUID uuid = player.getUUID();
             pendingGreetings.remove(uuid);
             pendingPlayers.remove(uuid);
             readyPlayers.remove(uuid);
+            MinecraftServer srv = BurmaldaCompat.server(player);
             if (!pendingPlayers.isEmpty() && readyPlayers.containsAll(pendingPlayers)
-                    && !countdownStarted && pendingServer != null) {
-                beginCountdown(server);
+                    && !countdownStarted && pendingServer != null && srv != null) {
+                beginCountdown(srv);
             }
         });
     }
 
-    // ── Called from BurmaldaNetwork C2S handler ───────────────────────────────
-    public static void onPlayerReady(ServerPlayerEntity player) {
+    public static void onPlayerReady(ServerPlayer player) {
         if (pendingServer == null || countdownStarted) return;
-        readyPlayers.add(player.getUuid());
+        readyPlayers.add(player.getUUID());
 
         String readyStr = readyPlayers.stream()
                 .map(uuid -> {
-                    ServerPlayerEntity p = pendingServer.getPlayerManager().getPlayer(uuid);
+                    ServerPlayer p = pendingServer.getPlayerList().getPlayer(uuid);
                     return p != null ? p.getName().getString() : null;
                 })
                 .filter(Objects::nonNull)
                 .collect(Collectors.joining(","));
 
-        for (ServerPlayerEntity p : pendingServer.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer p : pendingServer.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendReadyUpdate(p, readyStr);
         }
 
@@ -199,23 +169,18 @@ public class ActivationHandler {
         pendingServer    = null;
         awaitingConfirmation = false;
 
-        server.getPlayerManager().broadcast(
-                Text.literal("§c[Burmalda] ").append(Text.translatable("burmalda.chat.cancelled")), false);
+        BurmaldaCompat.broadcast(server, BurmaldaCompat.lit("\u00a7c[Burmalda] ").append(BurmaldaCompat.tr("burmalda.chat.cancelled")), false);
 
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendGuideCancelled(p);
         }
         BurmaldaLogger.info("Guide cancelled by a player");
     }
 
-    // ── Internals ─────────────────────────────────────────────────────────────
-
-    /** Starts the activation flow directly (used by the clickable chat phrase / command). */
     public static void requestActivation(MinecraftServer server, String activatorName) {
         BurmaldaState state = BurmaldaState.getServerState(server);
         if (state.modActive) {
-            server.getPlayerManager().broadcast(
-                    Text.literal("§c[Burmalda] ").append(Text.translatable("burmalda.chat.already_active")), false);
+            BurmaldaCompat.broadcast(server, BurmaldaCompat.lit("\u00a7c[Burmalda] ").append(BurmaldaCompat.tr("burmalda.chat.already_active")), false);
             return;
         }
         awaitingConfirmation = false;
@@ -231,16 +196,16 @@ public class ActivationHandler {
         countdownTicks   = -1;
         pendingServer    = server;
 
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         boolean solo = players.size() == 1;
 
-        for (ServerPlayerEntity p : players) pendingPlayers.add(p.getUuid());
+        for (ServerPlayer p : players) pendingPlayers.add(p.getUUID());
 
         String playersStr = solo ? "" : players.stream()
                 .map(p -> p.getName().getString())
                 .collect(Collectors.joining(","));
 
-        for (ServerPlayerEntity p : players) {
+        for (ServerPlayer p : players) {
             BurmaldaNetwork.sendGuideOpen(p, solo, playersStr);
         }
     }
@@ -248,29 +213,29 @@ public class ActivationHandler {
     private static void beginCountdown(MinecraftServer server) {
         if (countdownStarted) return;
         countdownStarted = true;
-        countdownTicks   = 100; // 5 seconds
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+        countdownTicks   = 100;
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendStartCountdown(p);
         }
-        BurmaldaLogger.info("Guide confirmed — mod starts in 5 s");
+        BurmaldaLogger.info("Guide confirmed - mod starts in 5 s");
     }
 
     private static void doStartMod(MinecraftServer server) {
         BurmaldaState state = BurmaldaState.getServerState(server);
         if (state.modActive) return;
 
-        com.mixaold.burmalda.debuff.DebuffManager.onModStart(server);
+        DebuffManager.onModStart(server);
 
         state.modActive    = true;
         state.ticksInCycle = 0;
-        state.markDirty();
+        state.setDirty();
 
         String phraseKey = MEME_PHRASE_KEYS[RANDOM.nextInt(MEME_PHRASE_KEYS.length)];
-        server.getPlayerManager().broadcast(
-                Text.literal("§a[Burmalda] §f").append(Text.translatable("burmalda.chat.started"))
-                        .append(Text.literal(" §7")).append(Text.translatable(phraseKey)), false);
+        BurmaldaCompat.broadcast(server,
+                BurmaldaCompat.lit("\u00a7a[Burmalda] \u00a7f").append(BurmaldaCompat.tr("burmalda.chat.started"))
+                        .append(BurmaldaCompat.lit(" \u00a77")).append(BurmaldaCompat.tr(phraseKey)), false);
 
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             BurmaldaAdvancements.trigger(p, BurmaldaAdvancements.MOD_STARTED);
             BurmaldaAdvancements.trigger(p, BurmaldaAdvancements.WELCOME);
             BurmaldaNetwork.sendModActivated(p, pendingActivator);
@@ -286,36 +251,23 @@ public class ActivationHandler {
         pendingServer    = null;
     }
 
-    private static void sendMixaoldGreeting(ServerPlayerEntity player) {
-        MutableText authorLink = Text.literal("Mixaold").styled(s -> s
+    private static void sendMixaoldGreeting(ServerPlayer player) {
+        MutableComponent authorLink = BurmaldaCompat.lit("Mixaold").withStyle(s -> s
                 .withColor(TextColor.fromRgb(0x55AAFF))
                 .withBold(true)
-                .withUnderline(true)
-                .withClickEvent(
-                        //? if >=1.21.5 {
-                        /*new ClickEvent.OpenUrl(java.net.URI.create("https://www.youtube.com/@MIXAOLD"))
-                        *///? } else {
-                        new ClickEvent(ClickEvent.Action.OPEN_URL,
-                                "https://www.youtube.com/@MIXAOLD")
-                        //? }
-                ));
+                .withUnderlined(true)
+                .withClickEvent(BurmaldaCompat.openUrlClick("https://www.youtube.com/@MIXAOLD")));
 
-        // The activation phrase itself is clickable — clicking it starts the mod.
-        MutableText phrase = Text.translatable("burmalda.chat.greeting.phrase").styled(s -> s.withClickEvent(
-                //? if >=1.21.5 {
-                /*new ClickEvent.RunCommand("/burmalda_start")
-                *///? } else {
-                new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/burmalda_start")
-                //? }
-        ));
+        MutableComponent phrase = BurmaldaCompat.tr("burmalda.chat.greeting.phrase").withStyle(s -> s
+                .withClickEvent(BurmaldaCompat.runCommandClick("/burmalda_start")));
 
-        Text msg = Text.literal("§7[")
+        Component msg = BurmaldaCompat.lit("\u00a77[")
                 .append(authorLink)
-                .append(Text.literal("§7] §f"))
-                .append(Text.translatable("burmalda.chat.greeting.before"))
+                .append(BurmaldaCompat.lit("\u00a77] \u00a7f"))
+                .append(BurmaldaCompat.tr("burmalda.chat.greeting.before"))
                 .append(phrase)
-                .append(Text.translatable("burmalda.chat.greeting.after"));
+                .append(BurmaldaCompat.tr("burmalda.chat.greeting.after"));
 
-        player.sendMessage(msg, false);
+        BurmaldaCompat.sendMsg(player, msg, false);
     }
 }

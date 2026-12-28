@@ -1,40 +1,314 @@
-# Centralized + per-version properties (Stonecutter 0.9.x)
 mod.id = "burmalda"
 mod.name = "Burmalda"
+mod.version = "1.3.0"
 mod.group = "com.mixaold"
-mod.version = "1.2.0"
 
 deps.fabric_loader = "0.19.3"
+loomx.loom_version = "1.20.2"
 
-# loom-back-compat: which Fabric Loom variant to drive
-loomx.loom_version = "1.16-SNAPSHOT"
+# --- Fabric (and Quilt 1.18.2+) ---
+["1.16.5-fabric"]
+mod.mc_compat = "1.16.5"
+mod.jar_suffix = "1.16.5-fabric"
+mod.java_version = "8"
+deps.fabric_api = "0.42.0+1.16"
 
-["1.21.1"]
+["1.18.2-fabric"]
+mod.mc_compat = "1.18.2"
+mod.jar_suffix = "1.18.2-fabric"
+mod.java_version = "17"
+deps.fabric_api = "0.77.0+1.18.2"
+
+["1.19.2-fabric"]
+mod.mc_compat = "1.19.2"
+mod.jar_suffix = "1.19.2-fabric"
+mod.java_version = "17"
+deps.fabric_api = "0.77.0+1.19.2"
+
+["1.20.1-fabric"]
+mod.mc_compat = ">=1.20 <=1.20.1"
+mod.jar_suffix = "1.20-1.20.1-fabric"
+mod.java_version = "17"
+deps.fabric_api = "0.92.13+1.20.1"
+
+["1.20.4-fabric"]
+mod.mc_compat = ">=1.20.2 <=1.20.4"
+mod.jar_suffix = "1.20.2-1.20.4-fabric"
+mod.java_version = "17"
+deps.fabric_api = "0.97.3+1.20.4"
+
+["1.21.1-fabric"]
 mod.mc_compat = ">=1.21 <=1.21.1"
-mod.mc_releases = ["1.21", "1.21.1"]
-deps.fabric_api = "0.116.12+1.21.1"
-deps.yarn = "1.21.1+build.3"
+mod.jar_suffix = "1.21-1.21.1-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.102.0+1.21"
 
-["1.21.3"]
+["1.21.3-fabric"]
 mod.mc_compat = ">=1.21.2 <=1.21.3"
-mod.mc_releases = ["1.21.2", "1.21.3"]
-deps.fabric_api = "0.114.1+1.21.3"
-deps.yarn = "1.21.3+build.2"
+mod.jar_suffix = "1.21.2-1.21.3-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.106.1+1.21.2"
 
-["1.21.5"]
-mod.mc_compat = ">=1.21.4 <=1.21.5"
-mod.mc_releases = ["1.21.4", "1.21.5"]
+["1.21.4-fabric"]
+mod.mc_compat = "1.21.4"
+mod.jar_suffix = "1.21.4-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.119.4+1.21.4"
+
+["1.21.5-fabric"]
+mod.mc_compat = "1.21.5"
+mod.jar_suffix = "1.21.5-fabric"
+mod.java_version = "21"
 deps.fabric_api = "0.128.2+1.21.5"
-deps.yarn = "1.21.5+build.1"
 
-["1.21.8"]
+["1.21.8-fabric"]
 mod.mc_compat = ">=1.21.6 <=1.21.8"
-mod.mc_releases = ["1.21.6", "1.21.7", "1.21.8"]
-deps.fabric_api = "0.136.1+1.21.8"
-deps.yarn = "1.21.8+build.1"
+mod.jar_suffix = "1.21.6-1.21.8-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.128.2+1.21.6"
 
-["1.21.11"]
-mod.mc_compat = ">=1.21.9 <=1.21.11"
-mod.mc_releases = ["1.21.9", "1.21.10", "1.21.11"]
-deps.fabric_api = "0.141.4+1.21.11"
-deps.yarn = "1.21.11+build.6"
+["1.21.10-fabric"]
+mod.mc_compat = ">=1.21.9 <=1.21.10"
+mod.jar_suffix = "1.21.9-1.21.10-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.134.1+1.21.9"
+
+["1.21.11-fabric"]
+mod.mc_compat = "1.21.11"
+mod.jar_suffix = "1.21.11-fabric"
+mod.java_version = "21"
+deps.fabric_api = "0.141.6+1.21.11"
+
+["26.1.2-fabric"]
+mod.mc_compat = ">=26.1 <=26.1.2"
+mod.jar_suffix = "26.1-26.1.2-fabric"
+mod.java_version = "25"
+deps.fabric_api = "0.144.4+26.1"
+
+["26.2-fabric"]
+mod.mc_compat = "26.2"
+mod.jar_suffix = "26.2-fabric"
+mod.java_version = "25"
+deps.fabric_api = "0.158.0+26.2"
+
+["26.3-fabric"]
+mod.mc_compat = "26.3"
+mod.jar_suffix = "26.3-fabric"
+mod.java_version = "25"
+deps.fabric_api = "0.160.5+26.3"
+
+["26.4-fabric"]
+mod.mc_compat = ">=26.4 <=26.4.1"
+mod.jar_suffix = "26.4-26.4.1-fabric"
+mod.java_version = "25"
+deps.fabric_api = "0.169.4+26.4"
+
+# --- Forge ---
+["1.16.5-forge"]
+mod.mc_compat = "[1.16.5,1.17)"
+mod.jar_suffix = "1.16.5-forge"
+mod.java_version = "8"
+deps.forge = "1.16.5-36.2.42"
+deps.forge_range = "[36,)"
+deps.loader_range = "[36,)"
+
+["1.18.2-forge"]
+mod.mc_compat = "[1.18.2,1.19)"
+mod.jar_suffix = "1.18.2-forge"
+mod.java_version = "17"
+deps.forge = "1.18.2-40.3.12"
+deps.forge_range = "[40,)"
+deps.loader_range = "[40,)"
+
+["1.19.2-forge"]
+mod.mc_compat = "[1.19.2,1.19.3)"
+mod.jar_suffix = "1.19.2-forge"
+mod.java_version = "17"
+deps.forge = "1.19.2-43.5.2"
+deps.forge_range = "[43,)"
+deps.loader_range = "[43,)"
+
+["1.20.1-forge"]
+mod.mc_compat = "[1.20,1.20.2)"
+mod.jar_suffix = "1.20.1-forge"
+mod.java_version = "17"
+deps.forge = "1.20.1-47.4.32"
+deps.forge_range = "[47,)"
+deps.loader_range = "[47,)"
+
+["1.20.4-forge"]
+mod.mc_compat = "[1.20.4,1.20.5)"
+mod.jar_suffix = "1.20.4-forge"
+mod.java_version = "17"
+deps.forge = "1.20.4-49.2.13"
+deps.forge_range = "[49,)"
+deps.loader_range = "[49,)"
+
+["1.21.1-forge"]
+mod.mc_compat = "[1.21,1.21.2)"
+mod.jar_suffix = "1.21-1.21.1-forge"
+mod.java_version = "21"
+deps.forge = "1.21.1-52.1.22"
+deps.forge_range = "[51,)"
+deps.loader_range = "[0,)"
+
+["1.21.3-forge"]
+mod.mc_compat = "[1.21.2,1.21.4)"
+mod.jar_suffix = "1.21.2-1.21.3-forge"
+mod.java_version = "21"
+deps.forge = "1.21.3-53.1.16"
+deps.forge_range = "[53,)"
+deps.loader_range = "[0,)"
+
+["1.21.4-forge"]
+mod.mc_compat = "[1.21.4,1.21.5)"
+mod.jar_suffix = "1.21.4-forge"
+mod.java_version = "21"
+deps.forge = "1.21.4-54.1.22"
+deps.forge_range = "[54,)"
+deps.loader_range = "[0,)"
+
+["1.21.5-forge"]
+mod.mc_compat = "[1.21.5,1.21.6)"
+mod.jar_suffix = "1.21.5-forge"
+mod.java_version = "21"
+deps.forge = "1.21.5-55.1.18"
+deps.forge_range = "[55,)"
+deps.loader_range = "[0,)"
+
+["1.21.8-forge"]
+mod.mc_compat = "[1.21.6,1.21.9)"
+mod.jar_suffix = "1.21.6-1.21.8-forge"
+mod.java_version = "21"
+deps.forge = "1.21.8-58.1.26"
+deps.forge_range = "[56,)"
+deps.loader_range = "[0,)"
+
+["1.21.10-forge"]
+mod.mc_compat = "[1.21.9,1.21.11)"
+mod.jar_suffix = "1.21.9-1.21.10-forge"
+mod.java_version = "21"
+deps.forge = "1.21.10-60.1.18"
+deps.forge_range = "[59,)"
+deps.loader_range = "[0,)"
+
+["1.21.11-forge"]
+mod.mc_compat = "[1.21.11,1.21.12)"
+mod.jar_suffix = "1.21.11-forge"
+mod.java_version = "21"
+deps.forge = "1.21.11-61.2.6"
+deps.forge_range = "[61,)"
+deps.loader_range = "[0,)"
+
+["26.1.2-forge"]
+mod.mc_compat = "[26.1,26.3)"
+mod.jar_suffix = "26.1-26.2-forge"
+mod.java_version = "25"
+deps.forge = "26.1.2-64.1.8"
+deps.forge_range = "[62,)"
+deps.loader_range = "[0,)"
+
+["26.3-forge"]
+mod.mc_compat = "[26.3,26.4)"
+mod.jar_suffix = "26.3-forge"
+mod.java_version = "25"
+deps.forge = "26.3-66.1.13"
+deps.forge_range = "[66,)"
+deps.loader_range = "[0,)"
+
+["26.4-forge"]
+mod.mc_compat = "[26.4,26.5)"
+mod.jar_suffix = "26.4-26.4.1-forge"
+mod.java_version = "25"
+deps.forge = "26.4-67.0.8"
+deps.forge_range = "[67,)"
+deps.loader_range = "[0,)"
+
+# --- NeoForge ---
+["1.20.4-neoforge"]
+mod.mc_compat = "[1.20.4,1.20.5)"
+mod.jar_suffix = "1.20.4-neoforge"
+mod.java_version = "17"
+deps.neoforge = "20.4.253"
+deps.neoforge_range = "[20.4,)"
+deps.loader_range = "[2,)"
+
+["1.21.1-neoforge"]
+mod.mc_compat = "[1.21,1.21.2)"
+mod.jar_suffix = "1.21-1.21.1-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.1.268"
+deps.neoforge_range = "[21.0,)"
+deps.loader_range = "[4,)"
+
+["1.21.3-neoforge"]
+mod.mc_compat = "[1.21.2,1.21.4)"
+mod.jar_suffix = "1.21.2-1.21.3-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.3.100"
+deps.neoforge_range = "[21.2,)"
+deps.loader_range = "[4,)"
+
+["1.21.4-neoforge"]
+mod.mc_compat = "[1.21.4,1.21.5)"
+mod.jar_suffix = "1.21.4-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.4.161"
+deps.neoforge_range = "[21.4,)"
+deps.loader_range = "[4,)"
+
+["1.21.5-neoforge"]
+mod.mc_compat = "[1.21.5,1.21.6)"
+mod.jar_suffix = "1.21.5-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.5.101"
+deps.neoforge_range = "[21.5,)"
+deps.loader_range = "[4,)"
+
+["1.21.8-neoforge"]
+mod.mc_compat = "[1.21.6,1.21.9)"
+mod.jar_suffix = "1.21.6-1.21.8-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.8.57"
+deps.neoforge_range = "[21.6,)"
+deps.loader_range = "[4,)"
+
+["1.21.10-neoforge"]
+mod.mc_compat = "[1.21.9,1.21.11)"
+mod.jar_suffix = "1.21.9-1.21.10-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.10.64"
+deps.neoforge_range = "[21.9,)"
+deps.loader_range = "[4,)"
+
+["1.21.11-neoforge"]
+mod.mc_compat = "[1.21.11,1.21.12)"
+mod.jar_suffix = "1.21.11-neoforge"
+mod.java_version = "21"
+deps.neoforge = "21.11.48"
+deps.neoforge_range = "[21.11,)"
+deps.loader_range = "[4,)"
+
+["26.1.2-neoforge"]
+mod.mc_compat = "[26.1,26.3)"
+mod.jar_suffix = "26.1-26.2-neoforge"
+mod.java_version = "25"
+deps.neoforge = "26.1.2.130"
+deps.neoforge_range = "[26.1,)"
+deps.loader_range = "[4,)"
+
+["26.3-neoforge"]
+mod.mc_compat = "[26.3,26.4)"
+mod.jar_suffix = "26.3-neoforge"
+mod.java_version = "25"
+deps.neoforge = "26.3.0.10-beta"
+deps.neoforge_range = "[26.3,)"
+deps.loader_range = "[4,)"
+
+["26.4-neoforge"]
+mod.mc_compat = "[26.4,26.5)"
+mod.jar_suffix = "26.4-26.4.1-neoforge"
+mod.java_version = "25"
+deps.neoforge = "26.4.0.34-beta"
+deps.neoforge_range = "[26.4,)"
+deps.loader_range = "[4,)"

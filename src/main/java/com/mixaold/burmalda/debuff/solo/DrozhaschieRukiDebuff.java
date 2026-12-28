@@ -1,17 +1,18 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import com.mixaold.burmalda.sound.BurmaldaSounds;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 
 public class DrozhaschieRukiDebuff extends Debuff {
 
@@ -25,23 +26,23 @@ public class DrozhaschieRukiDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
         // Snapshot all 9 hotbar slots
         List<ItemStack> hotbar = new ArrayList<>(9);
         for (int i = 0; i < 9; i++) {
-            hotbar.add(player.getInventory().getStack(i).copy());
+            hotbar.add(com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i).copy());
         }
         // Shuffle and write back
         Collections.shuffle(hotbar, RANDOM);
         for (int i = 0; i < 9; i++) {
-            player.getInventory().setStack(i, hotbar.get(i));
+            com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(i, hotbar.get(i));
         }
         // Force inventory sync so client sees the change
-        player.playerScreenHandler.syncState();
+        com.mixaold.burmalda.util.BurmaldaCompat.syncInventory(player);
 
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.drozhaschie_ruki.shake", "§e[Shaking Hands] §fWhat's in your hands? Nobody knows."), true);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.drozhaschie_ruki.shake", "§e[Shaking Hands] §fWhat's in your hands? Nobody knows."), true);
         BurmaldaSounds.playTune(player);
     }
 }

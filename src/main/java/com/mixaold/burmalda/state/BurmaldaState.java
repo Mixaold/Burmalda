@@ -1,22 +1,28 @@
 package com.mixaold.burmalda.state;
 
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.registry.RegistryWrapper;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.PersistentState;
-import net.minecraft.world.PersistentStateManager;
-import net.minecraft.world.World;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
+//? if >=26.1 {
+/*import net.minecraft.world.level.storage.SavedDataStorage;
+*///? } else {
+import net.minecraft.world.level.storage.DimensionDataStorage;
+//? }
 //? if >=1.21.5 {
-/*import net.minecraft.world.PersistentStateType;
-import com.mojang.serialization.Codec;
+/*import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-*///?}
+import net.minecraft.world.level.saveddata.SavedDataType;
+*///? } elif >=1.20.5 {
+import net.minecraft.core.HolderLookup;
+//? }
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public class BurmaldaState extends PersistentState {
+public class BurmaldaState extends SavedData {
 
     private static final String STATE_KEY = "burmalda_state";
 
@@ -24,21 +30,19 @@ public class BurmaldaState extends PersistentState {
     public int cycleCount = 0;
     public int ticksInCycle = 0;
 
-    // UUID → current solo debuff ID
     public final Map<UUID, String> playerDebuffMap = new HashMap<>();
-
-    // Current group debuff ID (null if none active)
     public String currentGroupDebuffId = null;
     public int groupDebuffTicks = 0;
-
-    // Obshchaga link: UUID → list of linked UUIDs
     public final Map<UUID, UUID[]> obshchagaLinks = new HashMap<>();
 
-    public BurmaldaState() {}
+    public BurmaldaState() {
+        //? if <=1.16.5 {
+        /*super(STATE_KEY);
+        *///? }
+    }
 
     //? if >=1.21.5 {
-    /*// 1.21.5+ : PersistentState is fully Codec-based; only cycleCount is persisted.
-    private static final Codec<BurmaldaState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
+    /*private static final Codec<BurmaldaState> CODEC = RecordCodecBuilder.create(inst -> inst.group(
             Codec.INT.optionalFieldOf("cycleCount", 0).forGetter(s -> s.cycleCount)
     ).apply(inst, cc -> {
         BurmaldaState s = new BurmaldaState();
@@ -46,36 +50,92 @@ public class BurmaldaState extends PersistentState {
         return s;
     }));
 
-    private static final PersistentStateType<BurmaldaState> TYPE =
-            new PersistentStateType<>(STATE_KEY, BurmaldaState::new, CODEC, null);
+    //? if >=26.1 {
+    private static final SavedDataType<BurmaldaState> TYPE =
+            new SavedDataType<>(BurmaldaCompat.id("burmalda", STATE_KEY), BurmaldaState::new, CODEC, null);
+    //? } else {
+    private static final SavedDataType<BurmaldaState> TYPE =
+            new SavedDataType<>(STATE_KEY, BurmaldaState::new, CODEC, null);
+    //? }
 
     public static BurmaldaState getServerState(MinecraftServer server) {
-        PersistentStateManager manager = server.getWorld(World.OVERWORLD).getPersistentStateManager();
-        return manager.getOrCreate(TYPE);
+        //? if >=26.1 {
+        SavedDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        //? } else {
+        DimensionDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        //? }
+        return manager.computeIfAbsent(TYPE);
     }
-    *///?} else {
+    *///? } elif >=1.20.5 {
     public static BurmaldaState getServerState(MinecraftServer server) {
-        PersistentStateManager manager = server.getWorld(World.OVERWORLD).getPersistentStateManager();
-        return manager.getOrCreate(createType(), STATE_KEY);
+        DimensionDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        return manager.computeIfAbsent(createType(), STATE_KEY);
     }
 
-    private static PersistentState.Type<BurmaldaState> createType() {
-        return new PersistentState.Type<>(BurmaldaState::new, BurmaldaState::fromNbt, null);
+    private static SavedData.Factory<BurmaldaState> createType() {
+        return new SavedData.Factory<>(BurmaldaState::new, BurmaldaState::fromNbt, null);
     }
 
-    public static BurmaldaState fromNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
+    public static BurmaldaState fromNbt(CompoundTag nbt, HolderLookup.Provider lookup) {
         BurmaldaState state = new BurmaldaState();
-        // modActive intentionally not loaded — mod always starts inactive on world load
-        state.cycleCount = com.mixaold.burmalda.util.BurmaldaCompat.nbtGetInt(nbt, "cycleCount");
-        // ticksInCycle, playerDebuffMap, groupDebuffId not loaded — reset on start
+        state.cycleCount = BurmaldaCompat.nbtGetInt(nbt, "cycleCount");
         return state;
     }
 
     @Override
-    public NbtCompound writeNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup lookup) {
-        // Only persist cycle count as historical data — active state resets on load
+    public CompoundTag save(CompoundTag nbt, HolderLookup.Provider lookup) {
         nbt.putInt("cycleCount", cycleCount);
         return nbt;
     }
-    //?}
+    //? } elif >=1.20.2 {
+    /*public static BurmaldaState getServerState(MinecraftServer server) {
+        DimensionDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        return manager.computeIfAbsent(new SavedData.Factory<>(BurmaldaState::new, BurmaldaState::fromNbt, null), STATE_KEY);
+    }
+
+    public static BurmaldaState fromNbt(CompoundTag nbt) {
+        BurmaldaState state = new BurmaldaState();
+        state.cycleCount = nbt.getInt("cycleCount");
+        return state;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag nbt) {
+        nbt.putInt("cycleCount", cycleCount);
+        return nbt;
+    }
+    *///? } elif >=1.18.2 {
+    /*public static BurmaldaState getServerState(MinecraftServer server) {
+        DimensionDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        return manager.computeIfAbsent(BurmaldaState::fromNbt, BurmaldaState::new, STATE_KEY);
+    }
+
+    public static BurmaldaState fromNbt(CompoundTag nbt) {
+        BurmaldaState state = new BurmaldaState();
+        state.cycleCount = nbt.getInt("cycleCount");
+        return state;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag nbt) {
+        nbt.putInt("cycleCount", cycleCount);
+        return nbt;
+    }
+    *///? } else {
+    /*public static BurmaldaState getServerState(MinecraftServer server) {
+        DimensionDataStorage manager = server.getLevel(Level.OVERWORLD).getDataStorage();
+        return manager.computeIfAbsent(BurmaldaState::new, STATE_KEY);
+    }
+
+    @Override
+    public void load(CompoundTag nbt) {
+        this.cycleCount = nbt.getInt("cycleCount");
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag nbt) {
+        nbt.putInt("cycleCount", cycleCount);
+        return nbt;
+    }
+    *///? }
 }

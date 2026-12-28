@@ -1,8 +1,10 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.level.ServerPlayer;
 
 public class ObratnayaZhiznDebuff extends Debuff {
 
@@ -16,13 +18,13 @@ public class ObratnayaZhiznDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         prevX = player.getX();
         prevZ = player.getZ();
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % 10 != 0) return;
 
         double curX = player.getX();
@@ -42,7 +44,7 @@ public class ObratnayaZhiznDebuff extends Debuff {
             }
         } else {
             if (player.getHealth() > 1f) {
-                com.mixaold.burmalda.util.BurmaldaCompat.damage(player, com.mixaold.burmalda.util.BurmaldaCompat.world(player).getDamageSources().generic(), 0.25f);
+                com.mixaold.burmalda.util.BurmaldaCompat.damage(player, BurmaldaCompat.genericDamage(com.mixaold.burmalda.util.BurmaldaCompat.world(player)), 0.25f);
             }
         }
     }

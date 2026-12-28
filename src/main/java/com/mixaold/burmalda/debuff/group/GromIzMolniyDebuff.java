@@ -1,16 +1,17 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LightningEntity;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LightningBolt;
 import java.util.List;
 import java.util.Random;
 
@@ -49,39 +50,39 @@ public class GromIzMolniyDebuff extends Debuff {
             return;
         }
 
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList().stream()
-                .filter(p -> com.mixaold.burmalda.util.BurmaldaCompat.world(p).getRegistryKey() == net.minecraft.world.World.OVERWORLD)
-                .toList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers().stream()
+                .filter(p -> com.mixaold.burmalda.util.BurmaldaCompat.world(p).dimension() == net.minecraft.world.level.Level.OVERWORLD)
+                .collect(java.util.stream.Collectors.toList());
         if (players.isEmpty()) return;
 
         // Prefer surface players; if all underground — still strike, just aim at surface above them
-        List<ServerPlayerEntity> surfacePlayers = new java.util.ArrayList<>();
-        for (ServerPlayerEntity p : players) {
-            ServerWorld w = com.mixaold.burmalda.util.BurmaldaCompat.world(p);
-            int surfY = w.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING,
+        List<ServerPlayer> surfacePlayers = new java.util.ArrayList<>();
+        for (ServerPlayer p : players) {
+            ServerLevel w = com.mixaold.burmalda.util.BurmaldaCompat.world(p);
+            int surfY = w.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING,
                     (int) p.getX(), (int) p.getZ());
             if (p.getY() >= surfY - 5) surfacePlayers.add(p);
         }
 
-        List<ServerPlayerEntity> pool = surfacePlayers.isEmpty() ? players : surfacePlayers;
-        ServerPlayerEntity target = pool.get(RANDOM.nextInt(pool.size()));
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(target);
+        List<ServerPlayer> pool = surfacePlayers.isEmpty() ? players : surfacePlayers;
+        ServerPlayer target = pool.get(RANDOM.nextInt(pool.size()));
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(target);
 
         // Strike position: surface above the chosen target
         double ox = (RANDOM.nextDouble() - 0.5) * 8;
         double oz = (RANDOM.nextDouble() - 0.5) * 8;
         double lx = target.getX() + ox;
         double lz = target.getZ() + oz;
-        double ly = world.getTopY(net.minecraft.world.Heightmap.Type.MOTION_BLOCKING, (int) lx, (int) lz);
+        double ly = world.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, (int) lx, (int) lz);
 
         // Single thunder sound at strike position — everyone in range hears it once
         world.playSound(null, lx, ly, lz,
-                SoundEvents.ENTITY_LIGHTNING_BOLT_THUNDER, SoundCategory.WEATHER, 10000f, 0.8f);
+                SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.WEATHER, 10000f, 0.8f);
 
-        LightningEntity lightning = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.LIGHTNING_BOLT, world);
+        LightningBolt lightning = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.LIGHTNING_BOLT, world);
         if (lightning != null) {
-            lightning.refreshPositionAfterTeleport(lx, ly, lz);
-            world.spawnEntity(lightning);
+            lightning.setPos(lx, ly, lz);
+            world.addFreshEntity(lightning);
         }
 
         BurmaldaAdvancements.trigger(target, BurmaldaAdvancements.LIGHTNING_HIT);

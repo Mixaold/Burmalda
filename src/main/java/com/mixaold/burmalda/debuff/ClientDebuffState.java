@@ -1,10 +1,9 @@
 package com.mixaold.burmalda.debuff;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.minecraft.text.Text;
+import com.mixaold.burmalda.util.BurmaldaCompat;
 
-@Environment(EnvType.CLIENT)
+import net.minecraft.network.chat.Component;
+
 public class ClientDebuffState {
 
     public static String activeDebuffId = null;
@@ -81,8 +80,8 @@ public class ClientDebuffState {
         activeDebuffName = name;
         activeDebuffDescription = desc;
         soloDebuffFailed = false;
-        String localName = Text.translatableWithFallback("burmalda.debuff." + id + ".name", name).getString();
-        String localDesc = Text.translatableWithFallback("burmalda.debuff." + id + ".desc", desc).getString();
+        String localName = BurmaldaCompat.tr("burmalda.debuff." + id + ".name", name).getString();
+        String localDesc = BurmaldaCompat.tr("burmalda.debuff." + id + ".desc", desc).getString();
         showAnnouncement(localName, localDesc);
     }
 
@@ -90,8 +89,8 @@ public class ClientDebuffState {
         activeGroupDebuffId = id;
         activeGroupDebuffName = name;
         activeGroupDebuffDescription = desc;
-        String localName = Text.translatableWithFallback("burmalda.debuff." + id + ".name", name).getString();
-        String localDesc = Text.translatableWithFallback("burmalda.debuff." + id + ".desc", desc).getString();
+        String localName = BurmaldaCompat.tr("burmalda.debuff." + id + ".name", name).getString();
+        String localDesc = BurmaldaCompat.tr("burmalda.debuff." + id + ".desc", desc).getString();
         showAnnouncement("⚡ " + localName, localDesc);
     }
 

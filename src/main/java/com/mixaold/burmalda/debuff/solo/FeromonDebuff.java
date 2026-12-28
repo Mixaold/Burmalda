@@ -1,16 +1,17 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.TntEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.Heightmap;
-
 import java.util.Random;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.level.levelgen.Heightmap;
 
 public class FeromonDebuff extends Debuff {
 
@@ -26,21 +27,21 @@ public class FeromonDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.dozhd_dinamita.start", "§c[💣 Dynamite] §fFirst quiet... then boom."), false);
+    public void onStart(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dozhd_dinamita.start", "§c[💣 Dynamite] §fFirst quiet... then boom."), false);
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
         int px = (int) player.getX();
         int pz = (int) player.getZ();
 
         // Determine if player is underground: compare player Y to world surface Y
-        int surfaceY = world.getTopY(Heightmap.Type.WORLD_SURFACE, px, pz);
-        boolean underground = player.getBlockY() < surfaceY - 5;
+        int surfaceY = world.getHeight(Heightmap.Types.WORLD_SURFACE, px, pz);
+        boolean underground = player.blockPosition().getY() < surfaceY - 5;
 
         for (int i = 0; i < TNT_PER_WAVE; i++) {
             double ox = (RANDOM.nextDouble() - 0.5) * 6;
@@ -51,11 +52,11 @@ public class FeromonDebuff extends Debuff {
 
             if (underground) {
                 // Find ceiling just above player
-                int ceiling = player.getBlockY() + 2;
-                BlockPos checkPos = BlockPos.ofFloored(spawnX, ceiling, spawnZ);
-                while (ceiling < (world.getBottomY() + world.getHeight()) && world.isAir(checkPos)) {
+                int ceiling = player.blockPosition().getY() + 2;
+                BlockPos checkPos = BurmaldaCompat.blockPos(spawnX, ceiling, spawnZ);
+                while (ceiling < BurmaldaCompat.minBuildY(world) + world.getHeight() && world.isEmptyBlock(checkPos)) {
                     ceiling++;
-                    checkPos = BlockPos.ofFloored(spawnX, ceiling, spawnZ);
+                    checkPos = BurmaldaCompat.blockPos(spawnX, ceiling, spawnZ);
                 }
                 spawnY = ceiling + 1;
             } else {
@@ -63,13 +64,13 @@ public class FeromonDebuff extends Debuff {
                 spawnY = Math.max(surfaceY + 20, player.getY() + 20);
             }
 
-            TntEntity tnt = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.TNT, world);
+            PrimedTnt tnt = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.TNT, world);
             if (tnt == null) continue;
-            tnt.setPosition(spawnX, spawnY, spawnZ);
+            tnt.setPos(spawnX, spawnY, spawnZ);
             tnt.setFuse(FUSE);
-            world.spawnEntity(tnt);
+            world.addFreshEntity(tnt);
         }
 
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.dozhd_dinamita.incoming", "§c[💣 Dynamite] §fParcel from the sky — accept delivery"), true);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.dozhd_dinamita.incoming", "§c[💣 Dynamite] §fParcel from the sky — accept delivery"), true);
     }
 }

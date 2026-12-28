@@ -1,10 +1,12 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class AntigravitatsiyaDebuff extends Debuff {
 
@@ -17,12 +19,12 @@ public class AntigravitatsiyaDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
         // Launch player upward
-        player.setVelocity(player.getVelocity().x, 2.8, player.getVelocity().z);
+        player.setDeltaMovement(player.getDeltaMovement().x, 2.8, player.getDeltaMovement().z);
         com.mixaold.burmalda.util.BurmaldaCompat.markVelocityDirty(player);
         BurmaldaAdvancements.trigger(player, BurmaldaAdvancements.ANTIGRAVITY_LAUNCH);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.antigravity.liftoff", "§b[Anti-Gravity] §fLIFT OFF!"), true);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.antigravity.liftoff", "§b[Anti-Gravity] §fLIFT OFF!"), true);
     }
 }

@@ -2,23 +2,15 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.mixaold.burmalda.mixin",
-  "compatibilityLevel": "JAVA_21",
+  "compatibilityLevel": "${compat_level}",
   "mixins": [
-    "PlayerEntityMixin",
-    "LivingEntityFoodMixin",
-    "ArmorStandMarkerInvoker",
-    "DisplayTransformInvoker",
-    "BlockDisplayStateInvoker"
+    ${common_mixins}
   ],
   "client": [
-    "KeyboardInputMixin",
-    "InputAccessorMixin",
-    "InGameHudMixin",
-    "MouseMixin",
-    "LinearPaletteMixin"
+    ${client_mixins}
   ],
   "injectors": {
     "defaultRequire": 1
   },
-  "priority": 1100
+  "priority": 1100${refmap_entry}
 }

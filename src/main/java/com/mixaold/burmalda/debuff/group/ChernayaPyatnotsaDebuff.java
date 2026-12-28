@@ -1,14 +1,15 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.ItemEntity;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Box;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.phys.AABB;
 import java.util.List;
 
 public class ChernayaPyatnotsaDebuff extends Debuff {
@@ -26,30 +27,30 @@ public class ChernayaPyatnotsaDebuff extends Debuff {
 
     @Override
     public void onGroupStart(MinecraftServer server) {
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.chernaya_pyatnitsa.start", "§6[Black Friday] §fEverything on the ground flies to you. SALES!"), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.chernaya_pyatnitsa.start", "§6[Black Friday] §fEverything on the ground flies to you. SALES!"), false);
     }
 
     @Override
     public void onGroupTick(MinecraftServer server, int ticksActive) {
         if (ticksActive % TICK_INTERVAL != 0) return;
 
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
 
-        for (ServerWorld world : server.getWorlds()) {
-            for (ServerPlayerEntity player : players) {
-                Box box = Box.of(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), SEARCH_RADIUS * 2, SEARCH_RADIUS, SEARCH_RADIUS * 2);
-                List<ItemEntity> items = world.getEntitiesByClass(ItemEntity.class, box,
-                        e -> !e.isRemoved() && com.mixaold.burmalda.util.BurmaldaCompat.entityWorld(e) == world);
+        for (ServerLevel world : server.getAllLevels()) {
+            for (ServerPlayer player : players) {
+                AABB box = com.mixaold.burmalda.util.BurmaldaCompat.aabbOfSize(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), SEARCH_RADIUS * 2, SEARCH_RADIUS, SEARCH_RADIUS * 2);
+                List<ItemEntity> items = world.getEntitiesOfClass(ItemEntity.class, box,
+                        e -> !com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(e) && com.mixaold.burmalda.util.BurmaldaCompat.entityWorld(e) == world);
 
                 for (ItemEntity item : items) {
                     // Find nearest player to this item
-                    ServerPlayerEntity nearest = null;
+                    ServerPlayer nearest = null;
                     double minDist = Double.MAX_VALUE;
-                    for (ServerPlayerEntity p : players) {
+                    for (ServerPlayer p : players) {
                         if (com.mixaold.burmalda.util.BurmaldaCompat.world(p) != world) continue;
-                        double d = p.squaredDistanceTo(item);
+                        double d = p.distanceToSqr(item);
                         if (d < minDist) { minDist = d; nearest = p; }
                     }
                     if (nearest == null) continue;
@@ -62,8 +63,8 @@ public class ChernayaPyatnotsaDebuff extends Debuff {
                     double len = Math.sqrt(dx * dx + dy * dy + dz * dz);
                     double speed = Math.min(1.0, BASE_SPEED + 2.0 / minDist);
 
-                    item.setVelocity(dx / len * speed, dy / len * speed, dz / len * speed);
-                    item.setPickupDelay(0);
+                    item.setDeltaMovement(dx / len * speed, dy / len * speed, dz / len * speed);
+                    item.setPickUpDelay(0);
                 }
             }
         }

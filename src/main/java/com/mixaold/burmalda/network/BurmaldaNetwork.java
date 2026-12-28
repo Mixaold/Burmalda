@@ -1,522 +1,490 @@
 package com.mixaold.burmalda.network;
 
+import com.mixaold.burmalda.chat.ActivationHandler;
+import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffManager;
+import com.mixaold.burmalda.debuff.DebuffRegistry;
 import com.mixaold.burmalda.debuff.solo.KolesoUdachiDebuff;
-import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.network.PacketByteBuf;
-import net.minecraft.network.codec.PacketCodec;
-import net.minecraft.network.codec.PacketCodecs;
-import net.minecraft.network.packet.CustomPayload;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.Identifier;
+import com.mixaold.burmalda.menu.MenuWhitelist;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
 
-public class BurmaldaNetwork {
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
-    // ─── Payload: Debuff assigned to a player ────────────────────────────────
-    public record DebuffAssignedPayload(String debuffId, String name, String description)
-            implements CustomPayload {
-        public static final CustomPayload.Id<DebuffAssignedPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "debuff_assigned"));
-        public static final PacketCodec<PacketByteBuf, DebuffAssignedPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, DebuffAssignedPayload::debuffId,
-                        PacketCodecs.STRING, DebuffAssignedPayload::name,
-                        PacketCodecs.STRING, DebuffAssignedPayload::description,
-                        DebuffAssignedPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
+/**
+ * Compact 2-packet (S2C + C2S) networking layer spanning Fabric, Forge, and NeoForge across MC 1.16.5 - 26.4.1.
+ * All 27 legacy helper methods remain source-compatible across every debuff and screen.
+ */
+public final class BurmaldaNetwork {
+
+    // ---- S2C opcodes ----
+    public static final byte S2C_DEBUFF_ASSIGNED    = 1;
+    public static final byte S2C_DEBUFF_CLEARED     = 2;
+    public static final byte S2C_GROUP_START        = 3;
+    public static final byte S2C_GROUP_ENDED        = 4;
+    public static final byte S2C_GROUP_DONE         = 5;
+    public static final byte S2C_TIMER_SYNC         = 6;
+    public static final byte S2C_MOD_ACTIVATED      = 7;
+    public static final byte S2C_OBSHCHAGA_LINK     = 8;
+    public static final byte S2C_ANNOUNCEMENT       = 9;
+    public static final byte S2C_DEBUFF_FAILED      = 10;
+    public static final byte S2C_WHEEL_SKIP         = 11;
+    public static final byte S2C_CASINO_OPEN        = 12;
+    public static final byte S2C_CASINO_RESULT      = 13;
+    public static final byte S2C_CASINO_TIMEOUT     = 14;
+    public static final byte S2C_GUIDE_OPEN         = 15;
+    public static final byte S2C_READY_UPDATE       = 16;
+    public static final byte S2C_START_COUNTDOWN    = 17;
+    public static final byte S2C_GUIDE_CANCELLED    = 18;
+    public static final byte S2C_OPEN_MENU          = 19;
+    public static final byte S2C_WHITELIST_SYNC     = 20;
+    public static final byte S2C_EVENT_TIMER        = 21;
+
+    // ---- C2S opcodes ----
+    public static final byte C2S_CASINO_SPIN        = 1;
+    public static final byte C2S_PLAYER_READY       = 2;
+    public static final byte C2S_PLAYER_CANCEL      = 3;
+    public static final byte C2S_ASSIGN_DEBUFF      = 4;
+    public static final byte C2S_WHITELIST_TOGGLE   = 5;
+    public static final byte C2S_CLEAR_DEBUFFS      = 6;
+
+    private static volatile Consumer<S2CPacket> clientHandler;
+
+    public static void setClientHandler(Consumer<S2CPacket> handler) {
+        clientHandler = handler;
     }
 
-    // ─── Payload: Debuff cleared for a player ────────────────────────────────
-    public record DebuffClearedPayload() implements CustomPayload {
-        public static final CustomPayload.Id<DebuffClearedPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "debuff_cleared"));
-        public static final PacketCodec<PacketByteBuf, DebuffClearedPayload> CODEC =
-                PacketCodec.unit(new DebuffClearedPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
+    public static void handleS2COnClient(S2CPacket pkt) {
+        Consumer<S2CPacket> h = clientHandler;
+        if (h != null) h.accept(pkt);
     }
 
-    // ─── Payload: Group debuff started ───────────────────────────────────────
-    public record GroupDebuffStartPayload(String debuffId, String name, String description)
-            implements CustomPayload {
-        public static final CustomPayload.Id<GroupDebuffStartPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "group_debuff_start"));
-        public static final PacketCodec<PacketByteBuf, GroupDebuffStartPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, GroupDebuffStartPayload::debuffId,
-                        PacketCodecs.STRING, GroupDebuffStartPayload::name,
-                        PacketCodecs.STRING, GroupDebuffStartPayload::description,
-                        GroupDebuffStartPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
+    // ---- Packet classes ----
+
+    public static final class S2CPacket
+            //? if (fabric || neoforge) && >=1.21 {
+            implements net.minecraft.network.protocol.common.custom.CustomPacketPayload
+            //? } elif neoforge {
+            /*implements net.minecraft.network.protocol.common.custom.CustomPacketPayload
+            *///? }
+    {
+        //? if (fabric || neoforge) && >=1.21 {
+        public static final net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<S2CPacket> TYPE =
+                new net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<>(BurmaldaCompat.id("burmalda", "s2c"));
+        public static final net.minecraft.network.codec.StreamCodec<FriendlyByteBuf, S2CPacket> STREAM_CODEC =
+                net.minecraft.network.codec.StreamCodec.of(S2CPacket::writeBuf, S2CPacket::readBuf);
+        @Override
+        public net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<? extends net.minecraft.network.protocol.common.custom.CustomPacketPayload> type() {
+            return TYPE;
+        }
+        //? } elif neoforge {
+        /*public static final net.minecraft.resources.ResourceLocation ID = BurmaldaCompat.id("burmalda", "s2c");
+        @Override public void write(FriendlyByteBuf buf) { writeBuf(buf, this); }
+        @Override public net.minecraft.resources.ResourceLocation id() { return ID; }
+        *///? } elif fabric {
+        /*public static final net.minecraft.resources.ResourceLocation ID = BurmaldaCompat.id("burmalda", "s2c");
+        *///? }
+
+        public final byte op;
+        public final String a, b, c, d;
+        public final int i1, i2;
+        public final boolean flag;
+
+        public S2CPacket(byte op, String a, String b, String c, String d, int i1, int i2, boolean flag) {
+            this.op = op;
+            this.a = a == null ? "" : a;
+            this.b = b == null ? "" : b;
+            this.c = c == null ? "" : c;
+            this.d = d == null ? "" : d;
+            this.i1 = i1;
+            this.i2 = i2;
+            this.flag = flag;
+        }
+
+        public static void writeBuf(FriendlyByteBuf buf, S2CPacket p) {
+            buf.writeByte(p.op);
+            buf.writeUtf(p.a, 32767);
+            buf.writeUtf(p.b, 32767);
+            buf.writeUtf(p.c, 32767);
+            buf.writeUtf(p.d, 32767);
+            buf.writeVarInt(p.i1);
+            buf.writeVarInt(p.i2);
+            buf.writeBoolean(p.flag);
+        }
+
+        public static S2CPacket readBuf(FriendlyByteBuf buf) {
+            byte op = buf.readByte();
+            String a = buf.readUtf(32767);
+            String b = buf.readUtf(32767);
+            String c = buf.readUtf(32767);
+            String d = buf.readUtf(32767);
+            int i1 = buf.readVarInt();
+            int i2 = buf.readVarInt();
+            boolean flag = buf.readBoolean();
+            return new S2CPacket(op, a, b, c, d, i1, i2, flag);
+        }
     }
 
-    // ─── Payload: Group debuff ended ─────────────────────────────────────────
-    public record GroupDebuffEndedPayload() implements CustomPayload {
-        public static final CustomPayload.Id<GroupDebuffEndedPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "group_debuff_ended"));
-        public static final PacketCodec<PacketByteBuf, GroupDebuffEndedPayload> CODEC =
-                PacketCodec.unit(new GroupDebuffEndedPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
+    public static final class C2SPacket
+            //? if (fabric || neoforge) && >=1.21 {
+            implements net.minecraft.network.protocol.common.custom.CustomPacketPayload
+            //? } elif neoforge {
+            /*implements net.minecraft.network.protocol.common.custom.CustomPacketPayload
+            *///? }
+    {
+        //? if (fabric || neoforge) && >=1.21 {
+        public static final net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<C2SPacket> TYPE =
+                new net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<>(BurmaldaCompat.id("burmalda", "c2s"));
+        public static final net.minecraft.network.codec.StreamCodec<FriendlyByteBuf, C2SPacket> STREAM_CODEC =
+                net.minecraft.network.codec.StreamCodec.of(C2SPacket::writeBuf, C2SPacket::readBuf);
+        @Override
+        public net.minecraft.network.protocol.common.custom.CustomPacketPayload.Type<? extends net.minecraft.network.protocol.common.custom.CustomPacketPayload> type() {
+            return TYPE;
+        }
+        //? } elif neoforge {
+        /*public static final net.minecraft.resources.ResourceLocation ID = BurmaldaCompat.id("burmalda", "c2s");
+        @Override public void write(FriendlyByteBuf buf) { writeBuf(buf, this); }
+        @Override public net.minecraft.resources.ResourceLocation id() { return ID; }
+        *///? } elif fabric {
+        /*public static final net.minecraft.resources.ResourceLocation ID = BurmaldaCompat.id("burmalda", "c2s");
+        *///? }
+
+        public final byte op;
+        public final String a, b;
+        public final boolean flag;
+
+        public C2SPacket(byte op, String a, String b, boolean flag) {
+            this.op = op;
+            this.a = a == null ? "" : a;
+            this.b = b == null ? "" : b;
+            this.flag = flag;
+        }
+
+        public static void writeBuf(FriendlyByteBuf buf, C2SPacket p) {
+            buf.writeByte(p.op);
+            buf.writeUtf(p.a, 32767);
+            buf.writeUtf(p.b, 32767);
+            buf.writeBoolean(p.flag);
+        }
+
+        public static C2SPacket readBuf(FriendlyByteBuf buf) {
+            byte op = buf.readByte();
+            String a = buf.readUtf(32767);
+            String b = buf.readUtf(32767);
+            boolean flag = buf.readBoolean();
+            return new C2SPacket(op, a, b, flag);
+        }
     }
 
-    // ─── Payload: Group debuff instant-done (e.g. Blind Auction — gray HUD) ──
-    public record GroupDebuffDonePayload() implements CustomPayload {
-        public static final CustomPayload.Id<GroupDebuffDonePayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "group_debuff_done"));
-        public static final PacketCodec<PacketByteBuf, GroupDebuffDonePayload> CODEC =
-                PacketCodec.unit(new GroupDebuffDonePayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
+    // ---- Transport wiring ----
 
-    // ─── Payload: Timer sync (every 20 ticks) ────────────────────────────────
-    public record TimerSyncPayload(int ticksRemaining, int cycleCount) implements CustomPayload {
-        public static final CustomPayload.Id<TimerSyncPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "timer_sync"));
-        public static final PacketCodec<PacketByteBuf, TimerSyncPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.INTEGER, TimerSyncPayload::ticksRemaining,
-                        PacketCodecs.INTEGER, TimerSyncPayload::cycleCount,
-                        TimerSyncPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Payload: Mod activated broadcast ────────────────────────────────────
-    public record ModActivatedPayload(String activatorName) implements CustomPayload {
-        public static final CustomPayload.Id<ModActivatedPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "mod_activated"));
-        public static final PacketCodec<PacketByteBuf, ModActivatedPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, ModActivatedPayload::activatorName,
-                        ModActivatedPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Payload: Obshchaga link info ─────────────────────────────────────────
-    public record ObshchagaLinkPayload(String linkedNames)
-            implements CustomPayload {
-        public static final CustomPayload.Id<ObshchagaLinkPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "obshchaga_link"));
-        public static final PacketCodec<PacketByteBuf, ObshchagaLinkPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, ObshchagaLinkPayload::linkedNames,
-                        ObshchagaLinkPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Payload: Announcement overlay (Filosof, Kollektory, etc.) ───────────
-    public record AnnouncementPayload(String title, String body, boolean darken) implements CustomPayload {
-        public static final CustomPayload.Id<AnnouncementPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "announcement"));
-        public static final PacketCodec<PacketByteBuf, AnnouncementPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, AnnouncementPayload::title,
-                        PacketCodecs.STRING, AnnouncementPayload::body,
-                        //? if >=1.21.4 {
-                        /*PacketCodecs.BOOLEAN, AnnouncementPayload::darken,
-                        *///? } else {
-                        PacketCodecs.BOOL, AnnouncementPayload::darken,
-                        //? }
-                        AnnouncementPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Casino: server→client open wheel screen ─────────────────────────────
-    public record CasinoOpenPayload(String g1Id, String g1Name, String g2Id, String g2Name)
-            implements CustomPayload {
-        public static final CustomPayload.Id<CasinoOpenPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "casino_open"));
-        public static final PacketCodec<PacketByteBuf, CasinoOpenPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, CasinoOpenPayload::g1Id,
-                        PacketCodecs.STRING, CasinoOpenPayload::g1Name,
-                        PacketCodecs.STRING, CasinoOpenPayload::g2Id,
-                        PacketCodecs.STRING, CasinoOpenPayload::g2Name,
-                        CasinoOpenPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Casino: client→server player clicked "Играть" ───────────────────────
-    public record CasinoSpinPayload() implements CustomPayload {
-        public static final CustomPayload.Id<CasinoSpinPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "casino_spin"));
-        public static final PacketCodec<PacketByteBuf, CasinoSpinPayload> CODEC =
-                PacketCodec.unit(new CasinoSpinPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Casino: server→client result index (0-6) ────────────────────────────
-    public record CasinoResultPayload(int section) implements CustomPayload {
-        public static final CustomPayload.Id<CasinoResultPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "casino_result"));
-        public static final PacketCodec<PacketByteBuf, CasinoResultPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.INTEGER, CasinoResultPayload::section,
-                        CasinoResultPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Casino: server→client timeout (show fate overlay) ───────────────────
-    public record CasinoTimeoutPayload() implements CustomPayload {
-        public static final CustomPayload.Id<CasinoTimeoutPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "casino_timeout"));
-        public static final PacketCodec<PacketByteBuf, CasinoTimeoutPayload> CODEC =
-                PacketCodec.unit(new CasinoTimeoutPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Payload: Wheel of Fortune skipped this player's next debuff ─────────
-    public record WheelSkipPayload() implements CustomPayload {
-        public static final CustomPayload.Id<WheelSkipPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "wheel_skip"));
-        public static final PacketCodec<PacketByteBuf, WheelSkipPayload> CODEC =
-                PacketCodec.unit(new WheelSkipPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Payload: Solo debuff failed (eaten potato, etc.) ────────────────────
-    public record DebuffFailedPayload() implements CustomPayload {
-        public static final CustomPayload.Id<DebuffFailedPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "debuff_failed"));
-        public static final PacketCodec<PacketByteBuf, DebuffFailedPayload> CODEC =
-                PacketCodec.unit(new DebuffFailedPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: S2C open guide screen for all players ────────────────────────
-    // players = comma-joined names of all online players; empty string if solo
-    public record GuideOpenPayload(boolean solo, String players) implements CustomPayload {
-        public static final CustomPayload.Id<GuideOpenPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "guide_open"));
-        public static final PacketCodec<PacketByteBuf, GuideOpenPayload> CODEC =
-                PacketCodec.tuple(
-                        //? if >=1.21.4 {
-                        /*PacketCodecs.BOOLEAN,   GuideOpenPayload::solo,
-                        *///? } else {
-                        PacketCodecs.BOOL,   GuideOpenPayload::solo,
-                        //? }
-                        PacketCodecs.STRING, GuideOpenPayload::players,
-                        GuideOpenPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: C2S player clicked "Начать" (ready to start) ─────────────────
-    public record PlayerReadyPayload() implements CustomPayload {
-        public static final CustomPayload.Id<PlayerReadyPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "player_ready"));
-        public static final PacketCodec<PacketByteBuf, PlayerReadyPayload> CODEC =
-                PacketCodec.unit(new PlayerReadyPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: S2C broadcast who is ready (comma-joined names) ─────────────
-    public record ReadyUpdatePayload(String readyNames) implements CustomPayload {
-        public static final CustomPayload.Id<ReadyUpdatePayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "ready_update"));
-        public static final PacketCodec<PacketByteBuf, ReadyUpdatePayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING, ReadyUpdatePayload::readyNames,
-                        ReadyUpdatePayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: S2C all players ready — begin 5-second countdown ─────────────
-    public record StartCountdownPayload() implements CustomPayload {
-        public static final CustomPayload.Id<StartCountdownPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "start_countdown"));
-        public static final PacketCodec<PacketByteBuf, StartCountdownPayload> CODEC =
-                PacketCodec.unit(new StartCountdownPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: C2S player clicked "Передумал" — cancel pending start ─────────
-    public record PlayerCancelPayload() implements CustomPayload {
-        public static final CustomPayload.Id<PlayerCancelPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "player_cancel"));
-        public static final PacketCodec<PacketByteBuf, PlayerCancelPayload> CODEC =
-                PacketCodec.unit(new PlayerCancelPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Guide: S2C mod start cancelled — tell all clients to close guide ─────
-    public record GuideCancelledPayload() implements CustomPayload {
-        public static final CustomPayload.Id<GuideCancelledPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "guide_cancelled"));
-        public static final PacketCodec<PacketByteBuf, GuideCancelledPayload> CODEC =
-                PacketCodec.unit(new GuideCancelledPayload());
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Menu: S2C open the menu (canManage → owner who may edit the whitelist) ──
-    public record OpenMenuPayload(boolean canManage, String whitelistCsv) implements CustomPayload {
-        public static final CustomPayload.Id<OpenMenuPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "open_menu"));
-        public static final PacketCodec<PacketByteBuf, OpenMenuPayload> CODEC =
-                PacketCodec.tuple(
-                        //? if >=1.21.5 {
-                        /*PacketCodecs.BOOLEAN,
-                        *///? } else
-                        PacketCodecs.BOOL,
-                        OpenMenuPayload::canManage,
-                        PacketCodecs.STRING, OpenMenuPayload::whitelistCsv,
-                        OpenMenuPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Menu: C2S owner toggles a player's menu-whitelist membership ─────────
-    public record WhitelistTogglePayload(String name) implements CustomPayload {
-        public static final CustomPayload.Id<WhitelistTogglePayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "wl_toggle"));
-        public static final PacketCodec<PacketByteBuf, WhitelistTogglePayload> CODEC =
-                PacketCodec.tuple(PacketCodecs.STRING, WhitelistTogglePayload::name, WhitelistTogglePayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Menu: C2S turn off active debuffs (empty CSV → everyone + group) ────────
-    public record ClearDebuffsPayload(String targetCsv) implements CustomPayload {
-        public static final CustomPayload.Id<ClearDebuffsPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "clear_debuffs"));
-        public static final PacketCodec<PacketByteBuf, ClearDebuffsPayload> CODEC =
-                PacketCodec.tuple(PacketCodecs.STRING, ClearDebuffsPayload::targetCsv, ClearDebuffsPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Menu: S2C updated whitelist (CSV of names) to refresh the open screen ──
-    // ─── Event timer bar above the hotbar (data = "label|frac|color") ────────
-    public record EventTimerPayload(String data) implements CustomPayload {
-        public static final CustomPayload.Id<EventTimerPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "event_timer"));
-        public static final PacketCodec<PacketByteBuf, EventTimerPayload> CODEC =
-                PacketCodec.tuple(PacketCodecs.STRING, EventTimerPayload::data, EventTimerPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    public record WhitelistSyncPayload(String whitelistCsv) implements CustomPayload {
-        public static final CustomPayload.Id<WhitelistSyncPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "wl_sync"));
-        public static final PacketCodec<PacketByteBuf, WhitelistSyncPayload> CODEC =
-                PacketCodec.tuple(PacketCodecs.STRING, WhitelistSyncPayload::whitelistCsv, WhitelistSyncPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
-
-    // ─── Menu: C2S assign a debuff (group=true → everyone; else CSV of target names) ──
-    public record AssignDebuffPayload(String debuffId, boolean group, String targetCsv)
-            implements CustomPayload {
-        public static final CustomPayload.Id<AssignDebuffPayload> ID =
-                new CustomPayload.Id<>(Identifier.of("burmalda", "assign_debuff"));
-        public static final PacketCodec<PacketByteBuf, AssignDebuffPayload> CODEC =
-                PacketCodec.tuple(
-                        PacketCodecs.STRING,  AssignDebuffPayload::debuffId,
-                        //? if >=1.21.5 {
-                        /*PacketCodecs.BOOLEAN,
-                        *///? } else
-                        PacketCodecs.BOOL,
-                        AssignDebuffPayload::group,
-                        PacketCodecs.STRING,  AssignDebuffPayload::targetCsv,
-                        AssignDebuffPayload::new);
-        @Override public CustomPayload.Id<? extends CustomPayload> getId() { return ID; }
-    }
+    //? if forge && >=1.20.4 {
+    /*private static net.minecraftforge.network.SimpleChannel FORGE_CHANNEL;
+    *///? } elif forge {
+    /*private static net.minecraftforge.network.simple.SimpleChannel FORGE_CHANNEL;
+    *///? }
 
     public static void registerServer() {
-        PayloadTypeRegistry.playS2C().register(DebuffAssignedPayload.ID, DebuffAssignedPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(DebuffClearedPayload.ID, DebuffClearedPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(GroupDebuffStartPayload.ID, GroupDebuffStartPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(GroupDebuffEndedPayload.ID, GroupDebuffEndedPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(GroupDebuffDonePayload.ID, GroupDebuffDonePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(TimerSyncPayload.ID, TimerSyncPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(ModActivatedPayload.ID, ModActivatedPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(ObshchagaLinkPayload.ID, ObshchagaLinkPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(AnnouncementPayload.ID, AnnouncementPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(DebuffFailedPayload.ID, DebuffFailedPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(WheelSkipPayload.ID, WheelSkipPayload.CODEC);
-
-        // Casino payloads
-        PayloadTypeRegistry.playS2C().register(CasinoOpenPayload.ID, CasinoOpenPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(CasinoResultPayload.ID, CasinoResultPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(CasinoTimeoutPayload.ID, CasinoTimeoutPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(CasinoSpinPayload.ID, CasinoSpinPayload.CODEC);
-
-        // Guide payloads
-        PayloadTypeRegistry.playS2C().register(GuideOpenPayload.ID,       GuideOpenPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(ReadyUpdatePayload.ID,     ReadyUpdatePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(StartCountdownPayload.ID,  StartCountdownPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(GuideCancelledPayload.ID,  GuideCancelledPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(PlayerReadyPayload.ID,     PlayerReadyPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(PlayerCancelPayload.ID,    PlayerCancelPayload.CODEC);
-
-        // Menu payloads
-        PayloadTypeRegistry.playS2C().register(OpenMenuPayload.ID,        OpenMenuPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(AssignDebuffPayload.ID,    AssignDebuffPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(WhitelistTogglePayload.ID, WhitelistTogglePayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(WhitelistSyncPayload.ID,   WhitelistSyncPayload.CODEC);
-        PayloadTypeRegistry.playS2C().register(EventTimerPayload.ID,      EventTimerPayload.CODEC);
-        PayloadTypeRegistry.playC2S().register(ClearDebuffsPayload.ID,    ClearDebuffsPayload.CODEC);
-
-        // Server-side receiver: player clicked "Играть" (casino)
-        ServerPlayNetworking.registerGlobalReceiver(CasinoSpinPayload.ID, (payload, context) -> {
-            ServerPlayerEntity player = context.player();
-            // Run on the server thread — onPlayerSpin mutates per-player tick state read by onPlayerTick.
-            com.mixaold.burmalda.util.BurmaldaCompat.server(player).execute(() -> {
-                var debuff = DebuffManager.getActiveDebuff(player.getUuid());
-                if (debuff instanceof KolesoUdachiDebuff casino) {
-                    casino.onPlayerSpin(player);
-                }
-            });
+        //? if fabric && >=1.21 {
+        //? if >=26.1 {
+        /*net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.clientboundPlay().register(S2CPacket.TYPE, S2CPacket.STREAM_CODEC);
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.serverboundPlay().register(C2SPacket.TYPE, C2SPacket.STREAM_CODEC);
+        *///? } else {
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playS2C().register(S2CPacket.TYPE, S2CPacket.STREAM_CODEC);
+        net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry.playC2S().register(C2SPacket.TYPE, C2SPacket.STREAM_CODEC);
+        //? }
+        net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(C2SPacket.TYPE, (pkt, ctx) -> {
+            ServerPlayer sp = ctx.player();
+            MinecraftServer srv = BurmaldaCompat.server(sp);
+            if (srv != null) srv.execute(() -> handleC2S(sp, pkt));
         });
+        //? } elif fabric {
+        /*net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(C2SPacket.ID, (server, player, handler, buf, sender) -> {
+            C2SPacket pkt = C2SPacket.readBuf(buf);
+            server.execute(() -> handleC2S(player, pkt));
+        });
+        *///? } elif forge && >=1.20.4 {
+        /*FORGE_CHANNEL = net.minecraftforge.network.ChannelBuilder.named(BurmaldaCompat.id("burmalda", "main"))
+                .networkProtocolVersion(1)
+                .optional()
+                .simpleChannel();
+        FORGE_CHANNEL.messageBuilder(S2CPacket.class, 0)
+                .encoder((p, b) -> S2CPacket.writeBuf(b, p))
+                .decoder(S2CPacket::readBuf)
+                .consumerMainThread((p, ctx) -> handleS2COnClient(p))
+                .add();
+        FORGE_CHANNEL.messageBuilder(C2SPacket.class, 1)
+                .encoder((p, b) -> C2SPacket.writeBuf(b, p))
+                .decoder(C2SPacket::readBuf)
+                .consumerMainThread((p, ctx) -> {
+                    ServerPlayer sp = ctx.getSender();
+                    if (sp != null) handleC2S(sp, p);
+                })
+                .add();
+        *///? } elif forge {
+        /*final String proto = "1";
+        FORGE_CHANNEL = net.minecraftforge.network.NetworkRegistry.newSimpleChannel(
+                BurmaldaCompat.id("burmalda", "main"),
+                () -> proto,
+                v -> proto.equals(v) || net.minecraftforge.network.NetworkRegistry.ABSENT.equals(v) || net.minecraftforge.network.NetworkRegistry.ACCEPTVANILLA.equals(v),
+                v -> proto.equals(v) || net.minecraftforge.network.NetworkRegistry.ABSENT.equals(v) || net.minecraftforge.network.NetworkRegistry.ACCEPTVANILLA.equals(v));
+        //? if >=1.19.2 {
+        FORGE_CHANNEL.messageBuilder(S2CPacket.class, 0)
+                .encoder((p, b) -> S2CPacket.writeBuf(b, p))
+                .decoder(S2CPacket::readBuf)
+                .consumerMainThread((p, ctxSup) -> handleS2COnClient(p))
+                .add();
+        FORGE_CHANNEL.messageBuilder(C2SPacket.class, 1)
+                .encoder((p, b) -> C2SPacket.writeBuf(b, p))
+                .decoder(C2SPacket::readBuf)
+                .consumerMainThread((p, ctxSup) -> {
+                    ServerPlayer sp = ctxSup.get().getSender();
+                    if (sp != null) handleC2S(sp, p);
+                })
+                .add();
+        //? } else {
+        FORGE_CHANNEL.messageBuilder(S2CPacket.class, 0)
+                .encoder((p, b) -> S2CPacket.writeBuf(b, p))
+                .decoder(S2CPacket::readBuf)
+                .consumer((p, ctxSup) -> {
+                    ctxSup.get().enqueueWork(() -> handleS2COnClient(p));
+                    ctxSup.get().setPacketHandled(true);
+                })
+                .add();
+        FORGE_CHANNEL.messageBuilder(C2SPacket.class, 1)
+                .encoder((p, b) -> C2SPacket.writeBuf(b, p))
+                .decoder(C2SPacket::readBuf)
+                .consumer((p, ctxSup) -> {
+                    ServerPlayer sp = ctxSup.get().getSender();
+                    ctxSup.get().enqueueWork(() -> { if (sp != null) handleC2S(sp, p); });
+                    ctxSup.get().setPacketHandled(true);
+                })
+                .add();
+        //? }
+        *///? }
+    }
 
-        // Server-side receiver: player clicked "Начать" in guide confirm screen
-        ServerPlayNetworking.registerGlobalReceiver(PlayerReadyPayload.ID, (payload, context) ->
-                com.mixaold.burmalda.chat.ActivationHandler.onPlayerReady(context.player()));
+    //? if neoforge && >=1.21 {
+    /*public static void registerNeoForge(net.neoforged.bus.api.IEventBus modBus) {
+        modBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent e) -> {
+            net.neoforged.neoforge.network.registration.PayloadRegistrar reg = e.registrar("burmalda").versioned("1").optional();
+            reg.playToClient(S2CPacket.TYPE, S2CPacket.STREAM_CODEC, (pkt, ctx) -> ctx.enqueueWork(() -> handleS2COnClient(pkt)));
+            reg.playToServer(C2SPacket.TYPE, C2SPacket.STREAM_CODEC, (pkt, ctx) -> ctx.enqueueWork(() -> {
+                if (ctx.player() instanceof ServerPlayer) handleC2S((ServerPlayer) ctx.player(), pkt);
+            }));
+        });
+    }
+    *///? } elif neoforge {
+    /*public static void registerNeoForge(net.neoforged.bus.api.IEventBus modBus) {
+        modBus.addListener((net.neoforged.neoforge.network.event.RegisterPayloadHandlerEvent e) -> {
+            net.neoforged.neoforge.network.registration.IPayloadRegistrar reg = e.registrar("burmalda").versioned("1").optional();
+            reg.play(S2CPacket.ID, S2CPacket::readBuf, h -> h.client((pkt, ctx) -> ctx.workHandler().execute(() -> handleS2COnClient(pkt))));
+            reg.play(C2SPacket.ID, C2SPacket::readBuf, h -> h.server((pkt, ctx) -> ctx.workHandler().execute(() -> {
+                ctx.player().ifPresent(pl -> { if (pl instanceof ServerPlayer) handleC2S((ServerPlayer) pl, pkt); });
+            })));
+        });
+    }
+    *///? }
 
-        // Server-side receiver: player clicked "Передумал" — cancel pending start
-        ServerPlayNetworking.registerGlobalReceiver(PlayerCancelPayload.ID, (payload, context) ->
-                com.mixaold.burmalda.chat.ActivationHandler.onPlayerCancel(com.mixaold.burmalda.util.BurmaldaCompat.server(context.player())));
+    public static void registerClientReceiver() {
+        //? if fabric && >=1.21 {
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(S2CPacket.TYPE, (pkt, ctx) ->
+                ctx.client().execute(() -> handleS2COnClient(pkt)));
+        //? } elif fabric {
+        /*net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.registerGlobalReceiver(S2CPacket.ID, (client, handler, buf, sender) -> {
+            S2CPacket pkt = S2CPacket.readBuf(buf);
+            client.execute(() -> handleS2COnClient(pkt));
+        });
+        *///? }
+    }
 
-        // Server-side receiver: menu assign request — RE-VALIDATE access here (grief guard:
-        // a modified client could send this directly without ever opening the menu).
-        ServerPlayNetworking.registerGlobalReceiver(AssignDebuffPayload.ID, (payload, context) -> {
-            ServerPlayerEntity sender = context.player();
-            if (!com.mixaold.burmalda.chat.ActivationHandler.canUseMenu(sender)) return;
-            var server = com.mixaold.burmalda.util.BurmaldaCompat.server(sender);
-            if (server == null) return;
-            server.execute(() -> {
-                if (payload.group()) {
-                    com.mixaold.burmalda.debuff.Debuff g =
-                            com.mixaold.burmalda.debuff.DebuffRegistry.getGroupById(payload.debuffId());
+    private static void sendToPlayer(ServerPlayer player, S2CPacket pkt) {
+        if (player == null) return;
+        //? if fabric && >=1.21 {
+        if (net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, S2CPacket.TYPE)) {
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, pkt);
+        }
+        //? } elif fabric {
+        /*if (net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(player, S2CPacket.ID)) {
+            FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            S2CPacket.writeBuf(buf, pkt);
+            net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(player, S2CPacket.ID, buf);
+        }
+        *///? } elif forge && >=1.20.4 {
+        /*if (FORGE_CHANNEL != null) FORGE_CHANNEL.send(pkt, net.minecraftforge.network.PacketDistributor.PLAYER.with(player));
+        *///? } elif forge {
+        /*if (FORGE_CHANNEL != null) FORGE_CHANNEL.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> player), pkt);
+        *///? } elif neoforge && >=1.21 {
+        /*net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player, pkt);
+        *///? } elif neoforge {
+        /*net.neoforged.neoforge.network.PacketDistributor.PLAYER.with(player).send(pkt);
+        *///? }
+    }
+
+    public static void sendToServer(C2SPacket pkt) {
+        //? if fabric && >=1.21 {
+        if (net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(C2SPacket.TYPE)) {
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(pkt);
+        }
+        //? } elif fabric {
+        /*if (net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.canSend(C2SPacket.ID)) {
+            FriendlyByteBuf buf = net.fabricmc.fabric.api.networking.v1.PacketByteBufs.create();
+            C2SPacket.writeBuf(buf, pkt);
+            net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking.send(C2SPacket.ID, buf);
+        }
+        *///? } elif forge && >=1.20.4 {
+        /*if (FORGE_CHANNEL != null) FORGE_CHANNEL.send(pkt, net.minecraftforge.network.PacketDistributor.SERVER.noArg());
+        *///? } elif forge {
+        /*if (FORGE_CHANNEL != null) FORGE_CHANNEL.sendToServer(pkt);
+        *///? } elif neoforge && >=1.21.6 {
+        /*net.neoforged.neoforge.client.network.ClientPacketDistributor.sendToServer(pkt);
+        *///? } elif neoforge && >=1.21 {
+        /*net.neoforged.neoforge.network.PacketDistributor.sendToServer(pkt);
+        *///? } elif neoforge {
+        /*net.neoforged.neoforge.network.PacketDistributor.SERVER.noArg().send(pkt);
+        *///? }
+    }
+
+    // ---- Server C2S dispatch ----
+
+    private static void handleC2S(ServerPlayer sender, C2SPacket pkt) {
+        MinecraftServer server = BurmaldaCompat.server(sender);
+        if (server == null) return;
+        switch (pkt.op) {
+            case C2S_CASINO_SPIN: {
+                Debuff d = DebuffManager.getActiveDebuff(sender.getUUID());
+                if (d instanceof KolesoUdachiDebuff) {
+                    ((KolesoUdachiDebuff) d).onPlayerSpin(sender);
+                }
+                break;
+            }
+            case C2S_PLAYER_READY:
+                ActivationHandler.onPlayerReady(sender);
+                break;
+            case C2S_PLAYER_CANCEL:
+                ActivationHandler.onPlayerCancel(server);
+                break;
+            case C2S_ASSIGN_DEBUFF:
+                if (!ActivationHandler.canUseMenu(sender)) return;
+                if (pkt.flag) {
+                    Debuff g = DebuffRegistry.getGroupById(pkt.a);
                     if (g != null) DebuffManager.forceAssignGroup(server, g);
                 } else {
-                    com.mixaold.burmalda.debuff.Debuff d =
-                            com.mixaold.burmalda.debuff.DebuffRegistry.getSoloById(payload.debuffId());
+                    Debuff d = DebuffRegistry.getSoloById(pkt.a);
                     if (d == null) return;
-                    for (String name : payload.targetCsv().split(",")) {
+                    for (String name : pkt.b.split(",")) {
                         String n = name.trim();
                         if (n.isEmpty()) continue;
-                        ServerPlayerEntity target = server.getPlayerManager().getPlayer(n);
+                        ServerPlayer target = server.getPlayerList().getPlayerByName(n);
                         if (target != null) DebuffManager.forceAssignSolo(server, target, d);
                     }
                 }
-            });
-        });
-
-        // Server-side receiver: owner toggles a player's menu-whitelist membership.
-        // RE-VALIDATE the owner tier here — only owners may grant menu access (grief guard).
-        ServerPlayNetworking.registerGlobalReceiver(WhitelistTogglePayload.ID, (payload, context) -> {
-            ServerPlayerEntity sender = context.player();
-            if (!com.mixaold.burmalda.chat.ActivationHandler.canManageWhitelist(sender)) return;
-            var server = com.mixaold.burmalda.util.BurmaldaCompat.server(sender);
-            if (server == null) return;
-            server.execute(() -> {
-                String n = payload.name() == null ? "" : payload.name().trim();
-                if (!n.isEmpty()) com.mixaold.burmalda.menu.MenuWhitelist.toggle(n);
-                sendWhitelistSync(sender, com.mixaold.burmalda.menu.MenuWhitelist.csv());
-            });
-        });
-
-        // Server-side receiver: menu "turn off active debuffs" — re-validate menu access.
-        ServerPlayNetworking.registerGlobalReceiver(ClearDebuffsPayload.ID, (payload, context) -> {
-            ServerPlayerEntity sender = context.player();
-            if (!com.mixaold.burmalda.chat.ActivationHandler.canUseMenu(sender)) return;
-            var server = com.mixaold.burmalda.util.BurmaldaCompat.server(sender);
-            if (server == null) return;
-            server.execute(() -> {
-                java.util.List<String> names = new java.util.ArrayList<>();
-                for (String n : payload.targetCsv().split(",")) {
-                    String t = n.trim();
+                break;
+            case C2S_WHITELIST_TOGGLE:
+                if (!ActivationHandler.canManageWhitelist(sender)) return;
+                String n = pkt.a.trim();
+                if (!n.isEmpty()) MenuWhitelist.toggle(n);
+                sendWhitelistSync(sender, MenuWhitelist.csv());
+                break;
+            case C2S_CLEAR_DEBUFFS:
+                if (!ActivationHandler.canUseMenu(sender)) return;
+                List<String> names = new ArrayList<>();
+                for (String s : pkt.a.split(",")) {
+                    String t = s.trim();
                     if (!t.isEmpty()) names.add(t);
                 }
                 DebuffManager.clearActive(server, names);
-            });
-        });
+                break;
+            default:
+                break;
+        }
     }
 
-    public static void sendOpenMenu(ServerPlayerEntity player, boolean canManage, String whitelistCsv) {
-        ServerPlayNetworking.send(player, new OpenMenuPayload(canManage, whitelistCsv));
+    // ---- S2C send helpers (all 21 preserved) ----
+
+    public static void sendDebuffAssigned(ServerPlayer p, String id, String name, String desc) {
+        sendToPlayer(p, new S2CPacket(S2C_DEBUFF_ASSIGNED, id, name, desc, "", 0, 0, false));
+    }
+    public static void sendDebuffCleared(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_DEBUFF_CLEARED, "", "", "", "", 0, 0, false));
+    }
+    public static void sendGroupDebuffStart(ServerPlayer p, String id, String name, String desc) {
+        sendToPlayer(p, new S2CPacket(S2C_GROUP_START, id, name, desc, "", 0, 0, false));
+    }
+    public static void sendGroupDebuffEnded(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_GROUP_ENDED, "", "", "", "", 0, 0, false));
+    }
+    public static void sendGroupDebuffDone(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_GROUP_DONE, "", "", "", "", 0, 0, false));
+    }
+    public static void sendTimerSync(ServerPlayer p, int ticksRemaining, int cycleCount) {
+        sendToPlayer(p, new S2CPacket(S2C_TIMER_SYNC, "", "", "", "", ticksRemaining, cycleCount, false));
+    }
+    public static void sendModActivated(ServerPlayer p, String activatorName) {
+        sendToPlayer(p, new S2CPacket(S2C_MOD_ACTIVATED, activatorName, "", "", "", 0, 0, false));
+    }
+    public static void sendObshchagaLink(ServerPlayer p, String linkedNames) {
+        sendToPlayer(p, new S2CPacket(S2C_OBSHCHAGA_LINK, linkedNames, "", "", "", 0, 0, false));
+    }
+    public static void sendAnnouncement(ServerPlayer p, String title, String body) {
+        sendAnnouncement(p, title, body, false);
+    }
+    public static void sendAnnouncement(ServerPlayer p, String title, String body, boolean darken) {
+        sendToPlayer(p, new S2CPacket(S2C_ANNOUNCEMENT, title, body, "", "", 0, 0, darken));
+    }
+    public static void sendDebuffFailed(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_DEBUFF_FAILED, "", "", "", "", 0, 0, false));
+    }
+    public static void sendWheelSkip(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_WHEEL_SKIP, "", "", "", "", 0, 0, false));
+    }
+    public static void sendCasinoOpen(ServerPlayer p, String g1Id, String g1Name, String g2Id, String g2Name) {
+        sendToPlayer(p, new S2CPacket(S2C_CASINO_OPEN, g1Id, g1Name, g2Id, g2Name, 0, 0, false));
+    }
+    public static void sendCasinoResult(ServerPlayer p, int section) {
+        sendToPlayer(p, new S2CPacket(S2C_CASINO_RESULT, "", "", "", "", section, 0, false));
+    }
+    public static void sendCasinoTimeout(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_CASINO_TIMEOUT, "", "", "", "", 0, 0, false));
+    }
+    public static void sendGuideOpen(ServerPlayer p, boolean solo, String players) {
+        sendToPlayer(p, new S2CPacket(S2C_GUIDE_OPEN, players, "", "", "", 0, 0, solo));
+    }
+    public static void sendReadyUpdate(ServerPlayer p, String readyNames) {
+        sendToPlayer(p, new S2CPacket(S2C_READY_UPDATE, readyNames, "", "", "", 0, 0, false));
+    }
+    public static void sendStartCountdown(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_START_COUNTDOWN, "", "", "", "", 0, 0, false));
+    }
+    public static void sendGuideCancelled(ServerPlayer p) {
+        sendToPlayer(p, new S2CPacket(S2C_GUIDE_CANCELLED, "", "", "", "", 0, 0, false));
+    }
+    public static void sendOpenMenu(ServerPlayer p, boolean canManage, String whitelistCsv) {
+        sendToPlayer(p, new S2CPacket(S2C_OPEN_MENU, whitelistCsv, "", "", "", 0, 0, canManage));
+    }
+    public static void sendWhitelistSync(ServerPlayer p, String whitelistCsv) {
+        sendToPlayer(p, new S2CPacket(S2C_WHITELIST_SYNC, whitelistCsv, "", "", "", 0, 0, false));
+    }
+    public static void sendEventTimer(ServerPlayer p, String labelKey, String time, float frac, int color) {
+        sendToPlayer(p, new S2CPacket(S2C_EVENT_TIMER, labelKey + "|" + time + "|" + frac + "|" + color, "", "", "", 0, 0, false));
     }
 
-    /** Show/update the event timer bar above the player's hotbar. frac 0..1, color = ARGB fill. */
-    /** labelKey is a translation key resolved on the client (per-locale); time is a literal like "1:12". */
-    public static void sendEventTimer(ServerPlayerEntity player, String labelKey, String time, float frac, int color) {
-        ServerPlayNetworking.send(player, new EventTimerPayload(labelKey + "|" + time + "|" + frac + "|" + color));
-    }
+    // ---- C2S client send helpers ----
 
-    public static void sendWhitelistSync(ServerPlayerEntity player, String whitelistCsv) {
-        ServerPlayNetworking.send(player, new WhitelistSyncPayload(whitelistCsv));
+    public static void sendCasinoSpin() { sendToServer(new C2SPacket(C2S_CASINO_SPIN, "", "", false)); }
+    public static void sendPlayerReady() { sendToServer(new C2SPacket(C2S_PLAYER_READY, "", "", false)); }
+    public static void sendPlayerCancel() { sendToServer(new C2SPacket(C2S_PLAYER_CANCEL, "", "", false)); }
+    public static void sendAssignDebuff(String debuffId, boolean group, String targetCsv) {
+        sendToServer(new C2SPacket(C2S_ASSIGN_DEBUFF, debuffId, targetCsv, group));
     }
-
-    public static void sendDebuffAssigned(ServerPlayerEntity player, String id, String name, String desc) {
-        ServerPlayNetworking.send(player, new DebuffAssignedPayload(id, name, desc));
+    public static void sendWhitelistToggle(String name) {
+        sendToServer(new C2SPacket(C2S_WHITELIST_TOGGLE, name, "", false));
     }
-
-    public static void sendDebuffCleared(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new DebuffClearedPayload());
-    }
-
-    public static void sendGroupDebuffStart(ServerPlayerEntity player, String id, String name, String desc) {
-        ServerPlayNetworking.send(player, new GroupDebuffStartPayload(id, name, desc));
-    }
-
-    public static void sendGroupDebuffEnded(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new GroupDebuffEndedPayload());
-    }
-
-    public static void sendGroupDebuffDone(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new GroupDebuffDonePayload());
-    }
-
-    public static void sendTimerSync(ServerPlayerEntity player, int ticksRemaining, int cycleCount) {
-        ServerPlayNetworking.send(player, new TimerSyncPayload(ticksRemaining, cycleCount));
-    }
-
-    public static void sendModActivated(ServerPlayerEntity player, String activatorName) {
-        ServerPlayNetworking.send(player, new ModActivatedPayload(activatorName));
-    }
-
-    public static void sendObshchagaLink(ServerPlayerEntity player, String linkedNames) {
-        ServerPlayNetworking.send(player, new ObshchagaLinkPayload(linkedNames));
-    }
-
-    public static void sendAnnouncement(ServerPlayerEntity player, String title, String body) {
-        ServerPlayNetworking.send(player, new AnnouncementPayload(title, body, false));
-    }
-
-    public static void sendAnnouncement(ServerPlayerEntity player, String title, String body, boolean darken) {
-        ServerPlayNetworking.send(player, new AnnouncementPayload(title, body, darken));
-    }
-
-    public static void sendDebuffFailed(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new DebuffFailedPayload());
-    }
-
-    public static void sendWheelSkip(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new WheelSkipPayload());
-    }
-
-    public static void sendCasinoOpen(ServerPlayerEntity player,
-                                       String g1Id, String g1Name,
-                                       String g2Id, String g2Name) {
-        ServerPlayNetworking.send(player, new CasinoOpenPayload(g1Id, g1Name, g2Id, g2Name));
-    }
-
-    public static void sendCasinoResult(ServerPlayerEntity player, int section) {
-        ServerPlayNetworking.send(player, new CasinoResultPayload(section));
-    }
-
-    public static void sendCasinoTimeout(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new CasinoTimeoutPayload());
-    }
-
-    public static void sendGuideOpen(ServerPlayerEntity player, boolean solo, String players) {
-        ServerPlayNetworking.send(player, new GuideOpenPayload(solo, players));
-    }
-
-    public static void sendReadyUpdate(ServerPlayerEntity player, String readyNames) {
-        ServerPlayNetworking.send(player, new ReadyUpdatePayload(readyNames));
-    }
-
-    public static void sendStartCountdown(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new StartCountdownPayload());
-    }
-
-    public static void sendGuideCancelled(ServerPlayerEntity player) {
-        ServerPlayNetworking.send(player, new GuideCancelledPayload());
+    public static void sendClearDebuffs(String targetCsv) {
+        sendToServer(new C2SPacket(C2S_CLEAR_DEBUFFS, targetCsv, "", false));
     }
 }

@@ -1,21 +1,25 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.network.BurmaldaNetwork;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.passive.VillagerEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.village.VillagerProfession;
-
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+//? if >=1.21.11 {
+/*import net.minecraft.world.entity.npc.villager.Villager;
+*///? } else {
+import net.minecraft.world.entity.npc.Villager;
+//? }
 
 public class TekhpodderzhkaDebuff extends Debuff {
 
@@ -65,41 +69,34 @@ public class TekhpodderzhkaDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        finished.remove(player.getUuid());
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        VillagerEntity villager = new VillagerEntity(net.minecraft.entity.EntityType.VILLAGER, world);
-        villager.setPos(player.getX() + 1, player.getY(), player.getZ() + 1);
-        //? if >=1.21.5 {
-        /*villager.setVillagerData(villager.getVillagerData().withProfession(
-                world.getRegistryManager().getOrThrow(net.minecraft.registry.RegistryKeys.VILLAGER_PROFESSION)
-                        .getOrThrow(VillagerProfession.NITWIT)));
-        *///?} else {
-        villager.setVillagerData(villager.getVillagerData()
-                .withProfession(VillagerProfession.NITWIT));
-        //?}
-        villager.setCustomName(Text.translatableWithFallback("burmalda.tekhpodderzhka.specialist_name", "§b[TECH SPEC]"));
+    public void onStart(ServerPlayer player) {
+        finished.remove(player.getUUID());
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        Villager villager = new Villager(com.mixaold.burmalda.util.BurmaldaEntities.VILLAGER, world);
+        villager.setPosRaw(player.getX() + 1, player.getY(), player.getZ() + 1);
+        BurmaldaCompat.setVillagerProfession(villager, world, "nitwit");
+        villager.setCustomName(BurmaldaCompat.tr("burmalda.tekhpodderzhka.specialist_name", "§b[TECH SPEC]"));
         villager.setCustomNameVisible(true);
-        villager.setPersistent();
-        world.spawnEntity(villager);
-        specialistByPlayer.put(player.getUuid(), villager.getUuid());
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.tekhpodderzhka.start",
+        villager.setPersistenceRequired();
+        world.addFreshEntity(villager);
+        specialistByPlayer.put(player.getUUID(), villager.getUUID());
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.tekhpodderzhka.start",
                 "§b[Specialist] §fHello, I'm your specialist. Describe the problem."), false);
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        if (finished.contains(player.getUuid())) return; // specialist dead — total silence
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        if (finished.contains(player.getUUID())) return; // specialist dead — total silence
 
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        VillagerEntity specialist = findSpecialist(world, player);
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        Villager specialist = findSpecialist(world, player);
 
         // Death detection — once the specialist is gone, support closes for good.
         if (specialist == null) {
             if (ticksActive > 40) {
-                finished.add(player.getUuid());
+                finished.add(player.getUUID());
                 int idx = RANDOM.nextInt(DEATH_KEYS.length);
-                player.sendMessage(Text.translatableWithFallback(DEATH_KEYS[idx], DEATH_FALLBACKS[idx]), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr(DEATH_KEYS[idx], DEATH_FALLBACKS[idx]), false);
                 BurmaldaNetwork.sendDebuffFailed(player); // strike the debuff through
             }
             return;
@@ -107,35 +104,35 @@ public class TekhpodderzhkaDebuff extends Debuff {
 
         // Useless specialist just trails after you...
         if (ticksActive % 10 == 0) {
-            specialist.getNavigation().startMovingTo(player, 0.6);
-            if (specialist.squaredDistanceTo(player) > 400) {
-                specialist.teleport(player.getX() + (RANDOM.nextDouble() - 0.5) * 2,
-                        player.getY(), player.getZ() + (RANDOM.nextDouble() - 0.5) * 2, true);
+            specialist.getNavigation().moveTo(player, 0.6);
+            if (specialist.distanceToSqr(player) > 400) {
+                specialist.setPos(player.getX() + (RANDOM.nextDouble() - 0.5) * 2, player.getY(), player.getZ() + (RANDOM.nextDouble() - 0.5) * 2);
             }
         }
 
         // ...and periodically spams the chat with helpful nonsense.
         if (ticksActive % CHAT_INTERVAL == 0 && ticksActive > 0) {
             int idx = RANDOM.nextInt(CHATTER_KEYS.length);
-            player.sendMessage(Text.translatableWithFallback(CHATTER_KEYS[idx], CHATTER_FALLBACKS[idx]), false);
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr(CHATTER_KEYS[idx], CHATTER_FALLBACKS[idx]), false);
         }
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        VillagerEntity specialist = findSpecialist(world, player);
+    public void onEnd(ServerPlayer player) {
+        ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        Villager specialist = findSpecialist(world, player);
         if (specialist != null) {
-            specialist.remove(Entity.RemovalReason.DISCARDED);
+            BurmaldaCompat.discard(specialist);
         }
-        specialistByPlayer.remove(player.getUuid());
-        finished.remove(player.getUuid());
+        specialistByPlayer.remove(player.getUUID());
+        finished.remove(player.getUUID());
     }
 
-    private VillagerEntity findSpecialist(ServerWorld world, ServerPlayerEntity player) {
-        UUID id = specialistByPlayer.get(player.getUuid());
+    private Villager findSpecialist(ServerLevel world, ServerPlayer player) {
+        UUID id = specialistByPlayer.get(player.getUUID());
         if (id == null) return null;
-        if (world.getEntity(id) instanceof VillagerEntity v && v.isAlive()) return v;
+        net.minecraft.world.entity.Entity e = world.getEntity(id);
+        if (e instanceof Villager && e.isAlive()) return (Villager) e;
         return null;
     }
 }

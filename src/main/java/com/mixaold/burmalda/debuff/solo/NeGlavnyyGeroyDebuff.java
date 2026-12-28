@@ -2,22 +2,18 @@ package com.mixaold.burmalda.debuff.solo;
 
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import it.unimi.dsi.fastutil.ints.IntArrayList;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.FireworkExplosionComponent;
-import net.minecraft.component.type.FireworksComponent;
-import net.minecraft.entity.effect.StatusEffectInstance;
-import net.minecraft.entity.effect.StatusEffects;
-import net.minecraft.entity.projectile.FireworkRocketEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.particle.ParticleTypes;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.sound.SoundCategory;
-import net.minecraft.sound.SoundEvents;
-import net.minecraft.text.Text;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -33,45 +29,37 @@ public class NeGlavnyyGeroyDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        crownRandom(player);
-    }
+    public void onStart(ServerPlayer player) { crownRandom(player); }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        if (ticksActive % CROWN_INTERVAL == 0) {
-            crownRandom(player);
-        }
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        if (ticksActive % CROWN_INTERVAL == 0) crownRandom(player);
     }
 
-    private void crownRandom(ServerPlayerEntity player) {
-        List<ServerPlayerEntity> others = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().getPlayerList()
-                .stream().filter(p -> !p.getUuid().equals(player.getUuid())).toList();
+    private void crownRandom(ServerPlayer player) {
+        List<ServerPlayer> others = new ArrayList<>();
+        for (ServerPlayer p : BurmaldaCompat.server(player).getPlayerList().getPlayers()) {
+            if (!p.getUUID().equals(player.getUUID())) others.add(p);
+        }
         if (others.isEmpty()) return;
 
-        ServerPlayerEntity chosen = others.get(RANDOM.nextInt(others.size()));
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(chosen);
+        ServerPlayer chosen = others.get(RANDOM.nextInt(others.size()));
+        ServerLevel world = BurmaldaCompat.world(chosen);
         double x = chosen.getX(), y = chosen.getY(), z = chosen.getZ();
 
-        chosen.addStatusEffect(new StatusEffectInstance(StatusEffects.GLOWING, 600, 0));
-        world.spawnParticles(ParticleTypes.TOTEM_OF_UNDYING, x, y + 1, z, 30, 0.5, 0.5, 0.5, 0.1);
-        world.playSound(null, x, y, z,
-                SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.MASTER, 1f, 1f);
+        chosen.addEffect(new MobEffectInstance(MobEffects.GLOWING, 600, 0));
+        world.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, x, y + 1, z, 30, 0.5, 0.5, 0.5, 0.1);
+        world.playSound(null, x, y, z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.MASTER, 1f, 1f);
 
         for (int i = 0; i < 2; i++) {
-            int color = RANDOM.nextInt(0x1000000);
-            IntArrayList colors = new IntArrayList(new int[]{color});
-            FireworkExplosionComponent explosion = new FireworkExplosionComponent(
-                    FireworkExplosionComponent.Type.BURST, colors, new IntArrayList(), true, false);
-            ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
-            rocket.set(DataComponentTypes.FIREWORKS, new FireworksComponent(2, List.of(explosion)));
+            ItemStack rocket = BurmaldaCompat.makeFireworkRocket(RANDOM.nextInt(0x1000000));
             FireworkRocketEntity firework = new FireworkRocketEntity(
                     world, x + RANDOM.nextDouble() - 0.5, y + 1, z + RANDOM.nextDouble() - 0.5, rocket);
-            world.spawnEntity(firework);
+            world.addFreshEntity(firework);
         }
 
-        com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.ne_glavnyy_geroy.chosen", "§6⭐ §e%s §6— The Chosen One!", chosen.getName().getString()), false);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.ne_glavnyy_geroy.not_you", "§8[Hero] §7That's not you."), false);
+        BurmaldaCompat.broadcast(BurmaldaCompat.server(player),
+                BurmaldaCompat.tr("burmalda.chat.ne_glavnyy_geroy.chosen", "\u00a76\u2b50 \u00a7e%s \u00a76- The Chosen One!", chosen.getName().getString()), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.ne_glavnyy_geroy.not_you", "\u00a78[Hero] \u00a77That's not you."), false);
     }
 }

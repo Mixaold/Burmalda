@@ -1,7 +1,12 @@
 package com.mixaold.burmalda.util;
 
+//? if >=1.18.2 {
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+//? } else {
+/*import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+*///? }
 
 import java.io.FileWriter;
 import java.io.IOException;
@@ -12,7 +17,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 public class BurmaldaLogger {
+    //? if >=1.18.2 {
     private static final Logger LOGGER = LoggerFactory.getLogger("Burmalda");
+    //? } else {
+    /*private static final Logger LOGGER = LogManager.getLogger("Burmalda");
+    *///? }
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static PrintWriter fileWriter;
     private static Path logPath;

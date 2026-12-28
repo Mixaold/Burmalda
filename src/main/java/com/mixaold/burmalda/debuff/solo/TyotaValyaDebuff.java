@@ -1,12 +1,13 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import java.util.List;
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class TyotaValyaDebuff extends Debuff {
 
@@ -40,15 +41,15 @@ public class TyotaValyaDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        List<ServerPlayerEntity> others = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().getPlayerList()
-                .stream().filter(p -> !p.getUuid().equals(player.getUuid())).toList();
+        List<ServerPlayer> others = com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerList().getPlayers()
+                .stream().filter(p -> !p.getUUID().equals(player.getUUID())).collect(java.util.stream.Collectors.toList());
         if (others.isEmpty()) return;
 
-        ServerPlayerEntity target = others.get(RANDOM.nextInt(others.size()));
+        ServerPlayer target = others.get(RANDOM.nextInt(others.size()));
         int idx = RANDOM.nextInt(MSG_KEYS.length);
-        target.sendMessage(Text.translatableWithFallback(MSG_KEYS[idx], MSG_FALLBACKS[idx]), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(target, BurmaldaCompat.tr(MSG_KEYS[idx], MSG_FALLBACKS[idx]), false);
     }
 }

@@ -1,22 +1,25 @@
 package com.mixaold.burmalda.mixin;
 
-import net.minecraft.entity.LivingEntity;
+//? if >=1.21.2 {
+/*import com.mixaold.burmalda.debuff.solo.GoryachayaKartoshkaDebuff;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/**
- * 1.21.2+ replacement for PlayerEntity.eatFood (which was removed): detects the Hot Potato
- * debuff item being consumed via LivingEntity.consumeItem. Empty on 1.21.1.
- */
 @Mixin(LivingEntity.class)
 public class LivingEntityFoodMixin {
-    //? if >=1.21.2 {
-    /*@org.spongepowered.asm.mixin.injection.Inject(method = "consumeItem", at = @org.spongepowered.asm.mixin.injection.At("HEAD"))
-    private void burmalda_onConsumeItem(org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
-        if (!(((Object) this) instanceof net.minecraft.server.network.ServerPlayerEntity player)) return;
-        net.minecraft.item.ItemStack stack = player.getActiveItem();
-        if (com.mixaold.burmalda.debuff.solo.GoryachayaKartoshkaDebuff.isHotPotato(stack)) {
-            com.mixaold.burmalda.debuff.solo.GoryachayaKartoshkaDebuff.onPlayerAtePotato(player);
+    @Inject(method = "completeUsingItem", at = @At("HEAD"))
+    private void burmalda_onConsumeItem(CallbackInfo ci) {
+        if (!(((Object) this) instanceof ServerPlayer)) return;
+        ServerPlayer player = (ServerPlayer) (Object) this;
+        ItemStack stack = player.getUseItem();
+        if (GoryachayaKartoshkaDebuff.isHotPotato(stack)) {
+            GoryachayaKartoshkaDebuff.onPlayerAtePotato(player);
         }
     }
-    *///? }
 }
+*///? }

@@ -1,16 +1,17 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 
 public class KleptomanDebuff extends Debuff {
 
@@ -24,30 +25,30 @@ public class KleptomanDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        List<ServerPlayerEntity> others = new ArrayList<>(com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().getPlayerList());
+        List<ServerPlayer> others = new ArrayList<>(com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerList().getPlayers());
         others.remove(player);
         if (others.isEmpty()) return;
 
         // Pick a random non-empty slot
         List<Integer> nonEmpty = new ArrayList<>();
         for (int i = 0; i < 36; i++) {
-            if (!player.getInventory().getStack(i).isEmpty()) nonEmpty.add(i);
+            if (!com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i).isEmpty()) nonEmpty.add(i);
         }
         if (nonEmpty.isEmpty()) return;
 
         int slot = nonEmpty.get(RANDOM.nextInt(nonEmpty.size()));
-        ItemStack stolen = player.getInventory().getStack(slot).copy();
-        player.getInventory().setStack(slot, ItemStack.EMPTY);
+        ItemStack stolen = com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(slot).copy();
+        com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(slot, ItemStack.EMPTY);
 
-        ServerPlayerEntity target = others.get(RANDOM.nextInt(others.size()));
+        ServerPlayer target = others.get(RANDOM.nextInt(others.size()));
         ItemEntity entity = new ItemEntity(com.mixaold.burmalda.util.BurmaldaCompat.world(target),
                 target.getX(), target.getY() + 0.5, target.getZ(), stolen);
-        com.mixaold.burmalda.util.BurmaldaCompat.world(target).spawnEntity(entity);
+        com.mixaold.burmalda.util.BurmaldaCompat.world(target).addFreshEntity(entity);
 
         BurmaldaAdvancements.trigger(player, BurmaldaAdvancements.KLEPTO_VICTIM);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.kleptoman.steal", "§c[Kleptomaniac] §f«%s» flew to §e%s", stolen.getName().getString(), target.getName().getString()), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.kleptoman.steal", "§c[Kleptomaniac] §f«%s» flew to §e%s", stolen.getHoverName().getString(), target.getName().getString()), false);
     }
 }

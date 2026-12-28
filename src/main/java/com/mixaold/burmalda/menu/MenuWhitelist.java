@@ -1,19 +1,14 @@
 package com.mixaold.burmalda.menu;
 
-import net.fabricmc.loader.api.FabricLoader;
+import com.mixaold.burmalda.util.BurmaldaPlatform;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Players (by name) allowed to use the Burmalda menu in addition to the owner tier
- * (operators + whoever launched the mod). Managed from the menu itself by the owner.
- * Persisted as one name per line under the config dir so it survives restarts and is
- * shared across the host's worlds.
- */
 public final class MenuWhitelist {
     private MenuWhitelist() {}
 
@@ -21,7 +16,7 @@ public final class MenuWhitelist {
     private static boolean loaded = false;
 
     private static Path file() {
-        return FabricLoader.getInstance().getConfigDir().resolve("burmalda_menu_whitelist.txt");
+        return BurmaldaPlatform.configDir().resolve("burmalda_menu_whitelist.txt");
     }
 
     private static synchronized void ensureLoaded() {
@@ -30,7 +25,7 @@ public final class MenuWhitelist {
         try {
             Path f = file();
             if (Files.exists(f)) {
-                for (String line : Files.readAllLines(f)) {
+                for (String line : Files.readAllLines(f, StandardCharsets.UTF_8)) {
                     String n = line.trim();
                     if (!n.isEmpty()) NAMES.add(n);
                 }
@@ -43,7 +38,6 @@ public final class MenuWhitelist {
         return NAMES.contains(name);
     }
 
-    /** Toggle a name; returns true if the player is now whitelisted. */
     public static synchronized boolean toggle(String name) {
         ensureLoaded();
         boolean now;
@@ -53,13 +47,16 @@ public final class MenuWhitelist {
         return now;
     }
 
-    /** Comma-joined whitelist for sending to clients. */
     public static synchronized String csv() {
         ensureLoaded();
         return String.join(",", NAMES);
     }
 
     private static void save() {
-        try { Files.write(file(), NAMES); } catch (IOException ignored) {}
+        try {
+            Path f = file();
+            Files.createDirectories(f.getParent());
+            Files.write(f, NAMES, StandardCharsets.UTF_8);
+        } catch (IOException ignored) {}
     }
 }

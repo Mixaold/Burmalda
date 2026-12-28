@@ -1,10 +1,12 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
+import net.minecraft.server.level.ServerPlayer;
 
 public class MagazinZakrytDebuff extends Debuff {
 
@@ -19,8 +21,8 @@ public class MagazinZakrytDebuff extends Debuff {
     @Override
     public void onGroupStart(MinecraftServer server) {
         containersBlocked = true;
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            p.sendMessage(Text.translatableWithFallback("burmalda.chat.magazin_zakryt.start", "§c[Store Closed] §fToo late. Everything is closed. Come back tomorrow."), false);
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(p, BurmaldaCompat.tr("burmalda.chat.magazin_zakryt.start", "§c[Store Closed] §fToo late. Everything is closed. Come back tomorrow."), false);
         }
     }
 

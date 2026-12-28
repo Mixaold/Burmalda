@@ -1,14 +1,15 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
 import com.mixaold.burmalda.sound.BurmaldaSounds;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
 
 public class TelefonistDebuff extends Debuff {
 
@@ -22,18 +23,18 @@ public class TelefonistDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        List<ServerPlayerEntity> others = new ArrayList<>(com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().getPlayerList());
+        List<ServerPlayer> others = new ArrayList<>(com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerList().getPlayers());
         others.remove(player);
         if (others.isEmpty()) return;
 
-        ServerPlayerEntity target = others.get(RANDOM.nextInt(others.size()));
-        com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, com.mixaold.burmalda.util.BurmaldaCompat.server(player).getWorld(com.mixaold.burmalda.util.BurmaldaCompat.entityWorld(target).getRegistryKey()),
+        ServerPlayer target = others.get(RANDOM.nextInt(others.size()));
+        com.mixaold.burmalda.util.BurmaldaCompat.teleport(player, com.mixaold.burmalda.util.BurmaldaCompat.server(player).getLevel(com.mixaold.burmalda.util.BurmaldaCompat.entityWorld(target).dimension()),
                 target.getX(), target.getY(), target.getZ(),
-                target.getYaw(), target.getPitch());
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.telefonist.teleport", "§6[Teleporter] §fTeleported to §e%s", target.getName().getString()), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.yRot(target), com.mixaold.burmalda.util.BurmaldaCompat.xRot(target));
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.telefonist.teleport", "§6[Teleporter] §fTeleported to §e%s", target.getName().getString()), false);
         BurmaldaSounds.playTune(player);
     }
 }

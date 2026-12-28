@@ -1,17 +1,14 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffManager;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.component.DataComponentTypes;
-import net.minecraft.component.type.NbtComponent;
-import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.world.World;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public class GoryachayaKartoshkaDebuff extends Debuff {
 
@@ -27,46 +24,46 @@ public class GoryachayaKartoshkaDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
+    public void onStart(ServerPlayer player) {
         givePotatoTo(player);
         BurmaldaAdvancements.trigger(player, BurmaldaAdvancements.HOT_POTATO);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.take", "§6[Hot Potato] §fPOTATO IS YOURS! THROW IT TO SOMEONE NOW"), false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.take", "§6[Hot Potato] §fPOTATO IS YOURS! THROW IT TO SOMEONE NOW"), false);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        ServerPlayerEntity holder = findHolder(player);
+    public void onEnd(ServerPlayer player) {
+        ServerPlayer holder = findHolder(player);
         if (holder != null) {
             removePotatoFrom(holder);
-            com.mixaold.burmalda.util.BurmaldaCompat.world(holder).createExplosion(
+            BurmaldaCompat.explode(com.mixaold.burmalda.util.BurmaldaCompat.world(holder), 
                     null, holder.getX(), holder.getY(), holder.getZ(),
-                    2.0f, false, World.ExplosionSourceType.TNT);
-            holder.sendMessage(Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.explode", "§c[Hot Potato] §fKABOOM! The potato blew up..."), false);
-            com.mixaold.burmalda.util.BurmaldaCompat.server(holder).getPlayerManager().broadcast(
-                    Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.blame", "§6[Burmalda] §e%s§f blew up the potato!", holder.getName().getString()), false);
+                    2.0f, false);
+            com.mixaold.burmalda.util.BurmaldaCompat.msg(holder, BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.explode", "§c[Hot Potato] §fKABOOM! The potato blew up..."), false);
+            BurmaldaCompat.broadcast(com.mixaold.burmalda.util.BurmaldaCompat.server(holder), 
+                    BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.blame", "§6[Burmalda] §e%s§f blew up the potato!", holder.getName().getString()), false);
         }
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive < PANIC_START) return;
         if (ticksActive % PANIC_INTERVAL != 0) return;
 
-        ServerPlayerEntity holder = findHolder(player);
+        ServerPlayer holder = findHolder(player);
         if (holder == null) return;
 
-        com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.with", "§c[☢ Hot Potato] §fPOTATO IS WITH §e%s§f! LESS THAN 30 SECONDS!", holder.getName().getString()), false);
+        BurmaldaCompat.broadcast(com.mixaold.burmalda.util.BurmaldaCompat.server(player), 
+                BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.with", "§c[☢ Hot Potato] §fPOTATO IS WITH §e%s§f! LESS THAN 30 SECONDS!", holder.getName().getString()), false);
     }
 
     /** Called from PlayerEntityMixin when any player finishes eating the hot potato. */
-    public static void onPlayerAtePotato(ServerPlayerEntity player) {
-        com.mixaold.burmalda.util.BurmaldaCompat.world(player).createExplosion(
+    public static void onPlayerAtePotato(ServerPlayer player) {
+        BurmaldaCompat.explode(com.mixaold.burmalda.util.BurmaldaCompat.world(player), 
                 null, player.getX(), player.getY(), player.getZ(),
-                3.0f, false, World.ExplosionSourceType.TNT);
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.ate", "§4[Hot Potato] §cYOU ATE IT. WHY?"), false);
-        com.mixaold.burmalda.util.BurmaldaCompat.server(player).getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.ate_broadcast", "§6[Burmalda] §e%s §fate the hot potato and exploded!", player.getName().getString()), false);
+                3.0f, false);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.ate", "§4[Hot Potato] §cYOU ATE IT. WHY?"), false);
+        BurmaldaCompat.broadcast(com.mixaold.burmalda.util.BurmaldaCompat.server(player), 
+                BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.ate_broadcast", "§6[Burmalda] §e%s §fate the hot potato and exploded!", player.getName().getString()), false);
         DebuffManager.markDebuffFailed(com.mixaold.burmalda.util.BurmaldaCompat.server(player), "goryachaya_kartoshka");
     }
 
@@ -75,64 +72,54 @@ public class GoryachayaKartoshkaDebuff extends Debuff {
      * If the attacker is holding the hot potato, it jumps to the victim ("tag by touch").
      * Works regardless of who carries the debuff — it follows the ITEM, not the debuff.
      */
-    public static boolean tryTransferOnHit(ServerPlayerEntity attacker, ServerPlayerEntity victim) {
+    public static boolean tryTransferOnHit(ServerPlayer attacker, ServerPlayer victim) {
         if (attacker == null || victim == null || attacker == victim) return false;
-        for (int i = 0; i < attacker.getInventory().size(); i++) {
-            ItemStack stack = attacker.getInventory().getStack(i);
+        for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(attacker).getContainerSize(); i++) {
+            ItemStack stack = com.mixaold.burmalda.util.BurmaldaCompat.inventory(attacker).getItem(i);
             if (isHotPotato(stack)) {
-                attacker.getInventory().setStack(i, ItemStack.EMPTY);
-                victim.getInventory().insertStack(stack);
-                victim.sendMessage(Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.take", "§6[Hot Potato] §fPOTATO IS YOURS! THROW IT TO SOMEONE NOW"), false);
-                com.mixaold.burmalda.util.BurmaldaCompat.server(attacker).getPlayerManager().broadcast(
-                        Text.translatableWithFallback("burmalda.chat.goryachaya_kartoshka.passed", "§6[Hot Potato] §e%s§f passed the potato to §e%s§f!", attacker.getName().getString(), victim.getName().getString()), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(attacker).setItem(i, ItemStack.EMPTY);
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(victim).add(stack);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(victim, BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.take", "§6[Hot Potato] §fPOTATO IS YOURS! THROW IT TO SOMEONE NOW"), false);
+                BurmaldaCompat.broadcast(com.mixaold.burmalda.util.BurmaldaCompat.server(attacker), 
+                        BurmaldaCompat.tr("burmalda.chat.goryachaya_kartoshka.passed", "§6[Hot Potato] §e%s§f passed the potato to §e%s§f!", attacker.getName().getString(), victim.getName().getString()), false);
                 return true;
             }
         }
         return false;
     }
 
-    private void givePotatoTo(ServerPlayerEntity player) {
+    private void givePotatoTo(ServerPlayer player) {
         ItemStack potato = new ItemStack(Items.BAKED_POTATO);
-        potato.set(DataComponentTypes.CUSTOM_NAME, Text.literal("§6Hot Potato §c(TICK-TOCK)"));
-
-        NbtCompound nbt = new NbtCompound();
-        nbt.putBoolean(POTATO_TAG, true);
-        potato.set(DataComponentTypes.CUSTOM_DATA, NbtComponent.of(nbt));
-
-        player.getInventory().insertStack(potato);
+        BurmaldaCompat.setCustomName(potato, BurmaldaCompat.lit("\u00a76Hot Potato \u00a7c(TICK-TOCK)"));
+        BurmaldaCompat.setCustomTagBool(potato, POTATO_TAG, true);
+        com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).add(potato);
     }
 
-    private void removePotatoFrom(ServerPlayerEntity player) {
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            ItemStack stack = player.getInventory().getStack(i);
-            NbtComponent data;
-            if (!stack.isEmpty()
-                    && (data = stack.get(DataComponentTypes.CUSTOM_DATA)) != null
-                    && com.mixaold.burmalda.util.BurmaldaCompat.nbtGetBoolean(data.copyNbt(), POTATO_TAG)) {
-                player.getInventory().setStack(i, ItemStack.EMPTY);
+    private void removePotatoFrom(ServerPlayer player) {
+        for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getContainerSize(); i++) {
+            ItemStack stack = com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i);
+            if (isHotPotato(stack)) {
+                com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(i, ItemStack.EMPTY);
                 return;
             }
         }
     }
 
     /** Scans all online players to find who actually holds the potato item. */
-    private ServerPlayerEntity findHolder(ServerPlayerEntity fallback) {
-        for (ServerPlayerEntity p : com.mixaold.burmalda.util.BurmaldaCompat.server(fallback).getPlayerManager().getPlayerList()) {
+    private ServerPlayer findHolder(ServerPlayer fallback) {
+        for (ServerPlayer p : BurmaldaCompat.server(fallback).getPlayerList().getPlayers()) {
             if (hasHotPotato(p)) return p;
         }
         return null;
     }
 
     public static boolean isHotPotato(ItemStack stack) {
-        NbtComponent data;
-        return !stack.isEmpty()
-                && (data = stack.get(DataComponentTypes.CUSTOM_DATA)) != null
-                && com.mixaold.burmalda.util.BurmaldaCompat.nbtGetBoolean(data.copyNbt(), POTATO_TAG);
+        return BurmaldaCompat.hasCustomTagBool(stack, POTATO_TAG);
     }
 
-    private static boolean hasHotPotato(ServerPlayerEntity player) {
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            if (isHotPotato(player.getInventory().getStack(i))) return true;
+    private static boolean hasHotPotato(ServerPlayer player) {
+        for (int i = 0; i < com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getContainerSize(); i++) {
+            if (isHotPotato(com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i))) return true;
         }
         return false;
     }

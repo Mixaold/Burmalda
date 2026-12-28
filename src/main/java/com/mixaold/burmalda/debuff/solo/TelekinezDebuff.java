@@ -1,17 +1,18 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.ItemEntity;
-import net.minecraft.item.ItemStack;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.math.Vec3d;
-
 import com.mixaold.burmalda.sound.BurmaldaSounds;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 public class TelekinezDebuff extends Debuff {
 
@@ -24,15 +25,15 @@ public class TelekinezDebuff extends Debuff {
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % INTERVAL != 0) return;
 
-        Vec3d look = player.getRotationVec(1.0f).normalize().multiply(0.8);
+        Vec3 look = player.getViewVector(1.0f).normalize().scale(0.8);
 
         // Fling all hotbar items forward
         List<Integer> toFling = new ArrayList<>();
         for (int i = 0; i < 9; i++) {
-            if (!player.getInventory().getStack(i).isEmpty()) toFling.add(i);
+            if (!com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(i).isEmpty()) toFling.add(i);
         }
         if (toFling.isEmpty()) return;
 
@@ -40,15 +41,15 @@ public class TelekinezDebuff extends Debuff {
         int count = Math.min(2, toFling.size());
         for (int i = 0; i < count; i++) {
             int slot = toFling.get(i);
-            ItemStack stack = player.getInventory().getStack(slot).copy();
-            player.getInventory().setStack(slot, ItemStack.EMPTY);
+            ItemStack stack = com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).getItem(slot).copy();
+            com.mixaold.burmalda.util.BurmaldaCompat.inventory(player).setItem(slot, ItemStack.EMPTY);
 
             ItemEntity entity = new ItemEntity(com.mixaold.burmalda.util.BurmaldaCompat.world(player),
                     player.getX(), player.getY() + 0.5, player.getZ(), stack);
-            entity.setVelocity(look.x * 2, look.y + 0.3, look.z * 2);
-            com.mixaold.burmalda.util.BurmaldaCompat.world(player).spawnEntity(entity);
+            entity.setDeltaMovement(look.x * 2, look.y + 0.3, look.z * 2);
+            com.mixaold.burmalda.util.BurmaldaCompat.world(player).addFreshEntity(entity);
         }
-        player.sendMessage(Text.translatableWithFallback("burmalda.chat.telekinez.throw", "§b[Telekinesis] §fHANDS!"), true);
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.telekinez.throw", "§b[Telekinesis] §fHANDS!"), true);
         BurmaldaSounds.playTune(player);
     }
 }

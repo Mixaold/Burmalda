@@ -1,68 +1,56 @@
 package com.mixaold.burmalda.hud;
 
 import com.mixaold.burmalda.debuff.ClientDebuffState;
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
-import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import com.mixaold.burmalda.util.BurmaldaRenderCompat;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
-@Environment(EnvType.CLIENT)
 public class BurmaldaHud {
 
     private static final int PAD  = 6;
     private static final int RING = 24;
     private static final int GAP  = 6;
     private static final float DESC_SCALE = 0.80f;
-    private static final int DESC_LINE_H  = 10; // pixels per wrapped description line
-    private static final int MIN_TEXT_W   = 230; // minimum text column width
+    private static final int DESC_LINE_H  = 10;
+    private static final int MIN_TEXT_W   = 230;
 
-    public static void register() {
-        HudRenderCallback.EVENT.register((context, tickCounter) -> render(context));
-    }
-
-    /** A timer bar centred just above the hotbar (e.g. Pandora's Box countdown). */
-    private static void drawEventTimer(DrawContext ctx, MinecraftClient client) {
+    private static void drawEventTimer(Object ctx, Minecraft client) {
         if (System.currentTimeMillis() >= ClientDebuffState.eventTimerUntilMs) return;
-        TextRenderer tr = client.textRenderer;
-        int sw = ctx.getScaledWindowWidth();
-        int sh = ctx.getScaledWindowHeight();
+        Font tr = client.font;
+        int sw = BurmaldaRenderCompat.scaledWidth(ctx);
+        int sh = BurmaldaRenderCompat.scaledHeight(ctx);
         int bw = 182, bh = 6;
         int x = (sw - bw) / 2;
-        // Raised well clear of the vanilla action bar (≈ sh-68) so the countdown label
-        // never overlaps action-bar messages like the locked-chest hint.
         int y = sh - 92;
 
         String label = ClientDebuffState.eventTimerLabel;
-        int lw = tr.getWidth(label);
-        ctx.drawText(tr, Text.literal(label), (sw - lw) / 2, y - 11, 0xFFFFFFFF, true);
+        int lw = tr.width(label);
+        BurmaldaRenderCompat.drawText(ctx, tr, BurmaldaCompat.lit(label), (sw - lw) / 2, y - 11, 0xFFFFFFFF, true);
 
-        ctx.fill(x - 1, y - 1, x + bw + 1, y + bh + 1, 0xC0000000);
-        ctx.fill(x, y, x + bw, y + bh, 0xFF202020);
+        BurmaldaRenderCompat.fill(ctx, x - 1, y - 1, x + bw + 1, y + bh + 1, 0xC0000000);
+        BurmaldaRenderCompat.fill(ctx, x, y, x + bw, y + bh, 0xFF202020);
         int fillW = Math.max(0, Math.min(bw, (int) (bw * ClientDebuffState.eventTimerFrac)));
-        ctx.fill(x, y, x + fillW, y + bh, ClientDebuffState.eventTimerColor);
-        com.mixaold.burmalda.util.BurmaldaRenderCompat.drawBorder(ctx, x, y, bw, bh, 0x60FFFFFF);
+        BurmaldaRenderCompat.fill(ctx, x, y, x + fillW, y + bh, ClientDebuffState.eventTimerColor);
+        BurmaldaRenderCompat.drawBorder(ctx, x, y, bw, bh, 0x60FFFFFF);
     }
 
-    // ─── Cached panel layout ──────────────────────────────────────────────────
-    // The panel text (translation lookups + word-wrapping + width/height measuring) only changes
-    // when the active debuff or the window size changes — recomputing it every frame is what drove
-    // the per-frame allocation/CPU cost. We cache it and rebuild only when an input actually changes.
     private static String lSoloId, lSoloNm, lSoloDe, lGroupId, lGroupNm, lGroupDe;
     private static int lSw = Integer.MIN_VALUE;
     private static String cSoloName = "", cGroupName = "";
-    private static List<String> cSoloLines = List.of(), cGroupLines = List.of();
+    private static List<String> cSoloLines = Collections.emptyList(), cGroupLines = Collections.emptyList();
     private static int cTextColW, cSoloH, cGroupH, cContentW, cContentH;
 
     private static boolean eq(String a, String b) { return a == null ? b == null : a.equals(b); }
 
-    private static void relayout(TextRenderer tr, int sw, boolean hasSolo, boolean hasGroup) {
+    private static void relayout(Font tr, int sw, boolean hasSolo, boolean hasGroup) {
         String soloId   = ClientDebuffState.activeDebuffId;
         String groupId  = ClientDebuffState.activeGroupDebuffId;
         String rSoloNm  = ClientDebuffState.activeDebuffName;
@@ -72,21 +60,21 @@ public class BurmaldaHud {
 
         if (sw == lSw && eq(soloId, lSoloId) && eq(rSoloNm, lSoloNm) && eq(rSoloDe, lSoloDe)
                 && eq(groupId, lGroupId) && eq(rGroupNm, lGroupNm) && eq(rGroupDe, lGroupDe)) {
-            return; // inputs unchanged — reuse the cached layout
+            return;
         }
         lSw = sw; lSoloId = soloId; lSoloNm = rSoloNm; lSoloDe = rSoloDe;
         lGroupId = groupId; lGroupNm = rGroupNm; lGroupDe = rGroupDe;
 
         int maxTextColW = Math.max(MIN_TEXT_W, (sw - 16) - (PAD + RING + GAP + PAD));
-        maxTextColW = Math.min(maxTextColW, 380); // cap on wide screens
+        maxTextColW = Math.min(maxTextColW, 380);
 
-        cSoloName = hasSolo ? Text.translatableWithFallback("burmalda.debuff." + soloId + ".name", rSoloNm).getString() : "";
-        String soloDesc = hasSolo ? Text.translatableWithFallback("burmalda.debuff." + soloId + ".desc", rSoloDe).getString() : "";
-        cGroupName = hasGroup ? "⚡ " + Text.translatableWithFallback("burmalda.debuff." + groupId + ".name", rGroupNm).getString() : "";
-        String groupDesc = hasGroup ? Text.translatableWithFallback("burmalda.debuff." + groupId + ".desc", rGroupDe).getString() : "";
+        cSoloName = hasSolo ? BurmaldaCompat.tr("burmalda.debuff." + soloId + ".name", rSoloNm).getString() : "";
+        String soloDesc = hasSolo ? BurmaldaCompat.tr("burmalda.debuff." + soloId + ".desc", rSoloDe).getString() : "";
+        cGroupName = hasGroup ? "\u26a1 " + BurmaldaCompat.tr("burmalda.debuff." + groupId + ".name", rGroupNm).getString() : "";
+        String groupDesc = hasGroup ? BurmaldaCompat.tr("burmalda.debuff." + groupId + ".desc", rGroupDe).getString() : "";
 
-        cSoloLines  = hasSolo  ? wrapText(tr, soloDesc,  maxTextColW) : List.of();
-        cGroupLines = hasGroup ? wrapText(tr, groupDesc, maxTextColW) : List.of();
+        cSoloLines  = hasSolo  ? wrapText(tr, soloDesc,  maxTextColW) : Collections.emptyList();
+        cGroupLines = hasGroup ? wrapText(tr, groupDesc, maxTextColW) : Collections.emptyList();
 
         int soloW  = hasSolo  ? rawRowTextWidth(tr, cSoloName,  cSoloLines)  : 0;
         int groupW = hasGroup ? rawRowTextWidth(tr, cGroupName, cGroupLines) : 0;
@@ -99,9 +87,9 @@ public class BurmaldaHud {
         cContentH = cSoloH + cGroupH + (hasSolo && hasGroup ? 1 : 0);
     }
 
-    private static void render(DrawContext context) {
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.options.hudHidden) return;
+    public static void render(Object context) {
+        Minecraft client = Minecraft.getInstance();
+        if (BurmaldaRenderCompat.isHudHidden(client)) return;
 
         drawEventTimer(context, client);
 
@@ -109,8 +97,8 @@ public class BurmaldaHud {
         boolean hasGroup = ClientDebuffState.activeGroupDebuffId != null;
         if (!hasSolo && !hasGroup) return;
 
-        TextRenderer tr = client.textRenderer;
-        int sw = context.getScaledWindowWidth();
+        Font tr = client.font;
+        int sw = BurmaldaRenderCompat.scaledWidth(context);
 
         relayout(tr, sw, hasSolo, hasGroup);
         int textColW = cTextColW;
@@ -121,8 +109,8 @@ public class BurmaldaHud {
         int panelX = sw - contentW - 8;
         int panelY = 8;
 
-        context.fill(panelX, panelY, panelX + contentW, panelY + contentH, 0x90000000);
-        com.mixaold.burmalda.util.BurmaldaRenderCompat.drawBorder(context, panelX, panelY, contentW, contentH, 0x40FFFFFF);
+        BurmaldaRenderCompat.fill(context, panelX, panelY, panelX + contentW, panelY + contentH, 0x90000000);
+        BurmaldaRenderCompat.drawBorder(context, panelX, panelY, contentW, contentH, 0x40FFFFFF);
 
         if (hasSolo) {
             boolean failed = ClientDebuffState.soloDebuffFailed;
@@ -153,7 +141,6 @@ public class BurmaldaHud {
             float remaining = ClientDebuffState.totalCycleTicks > 0
                     ? (float) ClientDebuffState.ticksRemaining / ClientDebuffState.totalCycleTicks : 1f;
             float elapsed = 1f - remaining;
-            // Same green→yellow→red progression as the solo ring, so the reds match exactly.
             int gArc = groupDone ? 0xFF666666
                     : elapsed < 0.5f ? 0xFF00CC44 : elapsed < 0.8f ? 0xFFCCBB00 : 0xFFCC2222;
             drawArc(context, rx, ringCy, RING / 2, RING / 2 - 4, -90f, -90f + remaining * 360f, gArc);
@@ -168,48 +155,42 @@ public class BurmaldaHud {
         renderObshchagaHotbarIndicator(context, tr);
     }
 
-    // ─── Obshchaga hotbar indicator ───────────────────────────────────────────
-
-    private static void renderObshchagaHotbarIndicator(DrawContext context, TextRenderer tr) {
-        // Show for every linked player (host AND partners), not only those whose own
-        // solo debuff happens to be "obshchaga" — partners get a different debuff.
+    private static void renderObshchagaHotbarIndicator(Object context, Font tr) {
         String names = ClientDebuffState.obshchagaLinkedNames;
         if (names == null || names.isEmpty()) return;
 
-        int sw = context.getScaledWindowWidth();
-        int sh = context.getScaledWindowHeight();
+        int sw = BurmaldaRenderCompat.scaledWidth(context);
+        int sh = BurmaldaRenderCompat.scaledHeight(context);
 
-        String text = "⛓ Связаны: " + names;
-        int textW = tr.getWidth(text);
+        String text = "\u26d3 \u0421\u0432\u044f\u0437\u0430\u043d\u044b: " + names;
+        int textW = tr.width(text);
         int panelW = textW + 10;
         int panelH = 12;
         int panelX = (sw - panelW) / 2;
         int panelY = sh - 48;
 
-        context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0x80000000);
-        com.mixaold.burmalda.util.BurmaldaRenderCompat.drawBorder(context, panelX, panelY, panelW, panelH, 0x40FFFFFF);
-        context.drawText(tr, Text.literal(text).formatted(Formatting.YELLOW), panelX + 5, panelY + 2, 0xFFFFFFFF, true);
+        BurmaldaRenderCompat.fill(context, panelX, panelY, panelX + panelW, panelY + panelH, 0x80000000);
+        BurmaldaRenderCompat.drawBorder(context, panelX, panelY, panelW, panelH, 0x40FFFFFF);
+        BurmaldaRenderCompat.drawText(context, tr, BurmaldaCompat.lit(text).withStyle(ChatFormatting.YELLOW), panelX + 5, panelY + 2, 0xFFFFFFFF, true);
     }
 
-    // ─── Wheel of Fortune skip corner overlay ─────────────────────────────────
-
-    private static void renderWheelSkipOverlay(DrawContext context, TextRenderer tr, int sw) {
+    private static void renderWheelSkipOverlay(Object context, Font tr, int sw) {
         if (!ClientDebuffState.wheelSkipOverlayActive) return;
         long elapsed = System.currentTimeMillis() - ClientDebuffState.wheelSkipStartMs;
-        long DURATION_MS  = 6000L;
-        long FADE_START   = 4500L;
+        long DURATION_MS = 6000L;
+        long FADE_START  = 4500L;
         if (elapsed >= DURATION_MS) {
             ClientDebuffState.wheelSkipOverlayActive = false;
             return;
         }
         float alpha = elapsed < FADE_START ? 1.0f
-                : 1.0f - (float)(elapsed - FADE_START) / (DURATION_MS - FADE_START);
+                : 1.0f - (float) (elapsed - FADE_START) / (DURATION_MS - FADE_START);
 
-        String skipName = Text.translatableWithFallback("burmalda.debuff.koleso_udachi.name", "Wheel of Fortune").getString();
-        String skipMsg  = "Relax — Luck spared you, this time";
+        String skipName = BurmaldaCompat.tr("burmalda.debuff.koleso_udachi.name", "Wheel of Fortune").getString();
+        String skipMsg  = "Relax - Luck spared you, this time";
 
-        int nameW = tr.getWidth(Text.literal(skipName + " ").formatted(Formatting.BOLD));
-        int descW = (int)(tr.getWidth(Text.literal(skipMsg).formatted(Formatting.ITALIC)) * DESC_SCALE);
+        int nameW = tr.width(BurmaldaCompat.lit(skipName + " ").withStyle(ChatFormatting.BOLD));
+        int descW = (int) (tr.width(BurmaldaCompat.lit(skipMsg).withStyle(ChatFormatting.ITALIC)) * DESC_SCALE);
         int textColW = Math.max(Math.max(nameW, descW), MIN_TEXT_W);
 
         int contentW = PAD + RING + GAP + textColW + PAD + 4;
@@ -217,8 +198,8 @@ public class BurmaldaHud {
         int panelX   = sw - contentW - 8;
         int panelY   = 8;
 
-        context.fill(panelX, panelY, panelX + contentW, panelY + descH, withAlpha(0x90000000, alpha));
-        com.mixaold.burmalda.util.BurmaldaRenderCompat.drawBorder(context, panelX, panelY, contentW, descH, withAlpha(0x40FFFFFF, alpha));
+        BurmaldaRenderCompat.fill(context, panelX, panelY, panelX + contentW, panelY + descH, withAlpha(0x90000000, alpha));
+        BurmaldaRenderCompat.drawBorder(context, panelX, panelY, contentW, descH, withAlpha(0x40FFFFFF, alpha));
 
         int rx = panelX + PAD + RING / 2;
         int ringCy = panelY + PAD + RING / 2;
@@ -226,52 +207,50 @@ public class BurmaldaHud {
         drawArc(context, rx, ringCy, RING / 2, RING / 2 - 4, 0f, 360f, withAlpha(0xFF666666, alpha));
 
         int tx = panelX + PAD + RING + GAP;
-        Text nameText = Text.literal(skipName + " ").formatted(Formatting.BOLD, Formatting.STRIKETHROUGH);
-        context.drawText(tr, nameText, tx, panelY + PAD + 1, withAlpha(0xFF888888, alpha), true);
+        Component nameText = BurmaldaCompat.lit(skipName + " ").withStyle(ChatFormatting.BOLD, ChatFormatting.STRIKETHROUGH);
+        BurmaldaRenderCompat.drawText(context, tr, nameText, tx, panelY + PAD + 1, withAlpha(0xFF888888, alpha), true);
 
         List<String> msgLines = wrapText(tr, skipMsg, textColW);
         int lineY = panelY + PAD + 1 + 10;
         for (String line : msgLines) {
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.push(context);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.translate(context, tx, lineY);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.scale(context, DESC_SCALE, DESC_SCALE);
-            context.drawText(tr, Text.literal(line).formatted(Formatting.ITALIC), 0, 0, withAlpha(0xFF555555, alpha), false);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.pop(context);
+            BurmaldaRenderCompat.push(context);
+            BurmaldaRenderCompat.translate(context, tx, lineY);
+            BurmaldaRenderCompat.scale(context, DESC_SCALE, DESC_SCALE);
+            BurmaldaRenderCompat.drawText(context, tr, BurmaldaCompat.lit(line).withStyle(ChatFormatting.ITALIC), 0, 0, withAlpha(0xFF555555, alpha), false);
+            BurmaldaRenderCompat.pop(context);
             lineY += DESC_LINE_H;
         }
     }
 
     private static int withAlpha(int argb, float alpha) {
-        int a = (int)(((argb >> 24) & 0xFF) * alpha);
+        int a = (int) (((argb >> 24) & 0xFF) * alpha);
         return (a << 24) | (argb & 0x00FFFFFF);
     }
 
-    // ─── Text helpers ─────────────────────────────────────────────────────────
-
-    private static List<String> wrapText(TextRenderer tr, String text, int maxW) {
+    private static List<String> wrapText(Font tr, String text, int maxW) {
         List<String> lines = new ArrayList<>();
         if (text == null || text.isEmpty()) return lines;
-        int scaledMax = (int)(maxW / DESC_SCALE);
+        int scaledMax = (int) (maxW / DESC_SCALE);
         String[] words = text.split(" ");
         StringBuilder current = new StringBuilder();
         for (String word : words) {
-            String candidate = current.isEmpty() ? word : current + " " + word;
-            if (tr.getWidth(candidate) <= scaledMax) {
+            String candidate = current.length() == 0 ? word : current + " " + word;
+            if (tr.width(candidate) <= scaledMax) {
                 current = new StringBuilder(candidate);
             } else {
-                if (!current.isEmpty()) lines.add(current.toString());
+                if (current.length() > 0) lines.add(current.toString());
                 current = new StringBuilder(word);
             }
         }
-        if (!current.isEmpty()) lines.add(current.toString());
+        if (current.length() > 0) lines.add(current.toString());
         return lines;
     }
 
-    private static int rawRowTextWidth(TextRenderer tr, String name, List<String> descLines) {
-        int nameW = tr.getWidth(Text.literal(name + " ").formatted(Formatting.BOLD)) + 1;
+    private static int rawRowTextWidth(Font tr, String name, List<String> descLines) {
+        int nameW = tr.width(BurmaldaCompat.lit(name + " ").withStyle(ChatFormatting.BOLD)) + 1;
         int descW = 0;
         for (String line : descLines) {
-            int w = (int)(tr.getWidth(Text.literal(line).formatted(Formatting.ITALIC)) * DESC_SCALE);
+            int w = (int) (tr.width(BurmaldaCompat.lit(line).withStyle(ChatFormatting.ITALIC)) * DESC_SCALE);
             if (w > descW) descW = w;
         }
         return Math.max(nameW, descW);
@@ -282,47 +261,29 @@ public class BurmaldaHud {
         return PAD + Math.max(RING, textH) + PAD;
     }
 
-    private static void drawRowText(DrawContext ctx, TextRenderer tr,
-                                    int x, int y,
-                                    String name, List<String> descLines,
-                                    int maxW,
-                                    int nameColor, int descColor) {
-        drawRowText(ctx, tr, x, y, name, descLines, maxW, nameColor, descColor, false);
-    }
+    private static void drawRowText(Object ctx, Font tr, int x, int y, String name, List<String> descLines,
+                                    int maxW, int nameColor, int descColor, boolean strikethrough) {
+        Component nameText = strikethrough
+                ? BurmaldaCompat.lit(name + " ").withStyle(ChatFormatting.BOLD, ChatFormatting.STRIKETHROUGH)
+                : BurmaldaCompat.lit(name + " ").withStyle(ChatFormatting.BOLD);
+        BurmaldaRenderCompat.drawText(ctx, tr, nameText, x, y, nameColor, true);
 
-    private static void drawRowText(DrawContext ctx, TextRenderer tr,
-                                    int x, int y,
-                                    String name, List<String> descLines,
-                                    int maxW,
-                                    int nameColor, int descColor,
-                                    boolean strikethrough) {
-        Text nameText = strikethrough
-                ? Text.literal(name + " ").formatted(Formatting.BOLD, Formatting.STRIKETHROUGH)
-                : Text.literal(name + " ").formatted(Formatting.BOLD);
-        ctx.drawText(tr, nameText, x, y, nameColor, true);
-
-        int descMaxW = (int)(maxW / DESC_SCALE);
         int lineY = y + 10;
         for (String line : descLines) {
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.push(ctx);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.translate(ctx, x, lineY);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.scale(ctx, DESC_SCALE, DESC_SCALE);
-            ctx.drawText(tr, Text.literal(line).formatted(Formatting.ITALIC), 0, 0, descColor, false);
-            com.mixaold.burmalda.util.BurmaldaRenderCompat.pop(ctx);
+            BurmaldaRenderCompat.push(ctx);
+            BurmaldaRenderCompat.translate(ctx, x, lineY);
+            BurmaldaRenderCompat.scale(ctx, DESC_SCALE, DESC_SCALE);
+            BurmaldaRenderCompat.drawText(ctx, tr, BurmaldaCompat.lit(line).withStyle(ChatFormatting.ITALIC), 0, 0, descColor, false);
+            BurmaldaRenderCompat.pop(ctx);
             lineY += DESC_LINE_H;
         }
     }
 
-    // ─── Arc / ring rendering ──────────────────────────────────────────────────
-    // The two rings are always the same size, so the annulus geometry (which pixels, each pixel's
-    // angle and its track shade band) is constant — we compute it ONCE and from then on every frame
-    // just does table lookups + a handful of merged ctx.fill() runs. No per-frame sqrt/atan2.
-
     private static boolean ringInit = false;
     private static int ringOuterR = -1, ringInnerR = -1;
-    private static int[] ringDx, ringDy;            // annulus pixels, sorted by (dy, dx) — used by the arc
-    private static float[] ringAng;                 // atan2 angle of each pixel, in degrees [0,360)
-    private static int[] trackY, trackX0, trackX1;  // full-annulus horizontal runs (≈2 per row) — the track
+    private static int[] ringDx, ringDy;
+    private static float[] ringAng;
+    private static int[] trackY, trackX0, trackX1;
 
     private static void ensureRing(int outerR, int innerR) {
         if (ringInit && outerR == ringOuterR && innerR == ringInnerR) return;
@@ -335,10 +296,10 @@ public class BurmaldaHud {
                 if (d2 < oR2 && d2 >= iR2) n++;
             }
         ringDx = new int[n]; ringDy = new int[n]; ringAng = new float[n];
-        int[] ty = new int[n], tx0 = new int[n], tx1 = new int[n]; // generously sized; trimmed below
+        int[] ty = new int[n], tx0 = new int[n], tx1 = new int[n];
         int i = 0, runs = 0;
         for (int dy = -outerR; dy <= outerR; dy++) {
-            int rs = Integer.MIN_VALUE, re = 0; // current run [rs, re) within this row
+            int rs = Integer.MIN_VALUE, re = 0;
             for (int dx = -outerR; dx <= outerR; dx++) {
                 int d2 = dx * dx + dy * dy;
                 if (d2 < oR2 && d2 >= iR2) {
@@ -355,40 +316,32 @@ public class BurmaldaHud {
             }
             if (rs != Integer.MIN_VALUE) { ty[runs] = dy; tx0[runs] = rs; tx1[runs] = re; runs++; }
         }
-        trackY  = java.util.Arrays.copyOf(ty, runs);
-        trackX0 = java.util.Arrays.copyOf(tx0, runs);
-        trackX1 = java.util.Arrays.copyOf(tx1, runs);
+        trackY  = Arrays.copyOf(ty, runs);
+        trackX0 = Arrays.copyOf(tx0, runs);
+        trackX1 = Arrays.copyOf(tx1, runs);
         ringOuterR = outerR; ringInnerR = innerR; ringInit = true;
     }
 
-    // Solid track ring, drawn as the precomputed horizontal runs (≈2 per row) instead of one fill per
-    // pixel. This is the single biggest per-frame HUD saver — ~250 fills/ring → ~45.
-    private static void drawTrack(DrawContext context, int cx, int cy,
-                                  int outerR, int innerR, int argb) {
+    private static void drawTrack(Object context, int cx, int cy, int outerR, int innerR, int argb) {
         ensureRing(outerR, innerR);
         for (int r = 0; r < trackY.length; r++) {
-            context.fill(cx + trackX0[r], cy + trackY[r], cx + trackX1[r], cy + trackY[r] + 1, argb);
+            BurmaldaRenderCompat.fill(context, cx + trackX0[r], cy + trackY[r], cx + trackX1[r], cy + trackY[r] + 1, argb);
         }
     }
 
-    // Solid filled ring/arc between fromDeg..toDeg: we walk the precomputed annulus pixels (sorted by
-    // row) and emit merged horizontal runs (1-2 rects per row), so the edge is smooth and it stays a
-    // handful of ctx.fill() calls — no shader pipeline, version-stable, cheap.
-    private static void drawArc(DrawContext context, int cx, int cy,
-                                int outerR, int innerR,
+    private static void drawArc(Object context, int cx, int cy, int outerR, int innerR,
                                 float fromDeg, float toDeg, int argb) {
         float span = toDeg - fromDeg;
         if (span <= 0f) return;
         ensureRing(outerR, innerR);
         boolean full = span >= 360f;
-
         int curDy = Integer.MIN_VALUE;
-        int runStart = Integer.MIN_VALUE, runEnd = 0; // runEnd exclusive (in dx units)
+        int runStart = Integer.MIN_VALUE, runEnd = 0;
         for (int i = 0; i < ringDx.length; i++) {
             int dx = ringDx[i], dy = ringDy[i];
             if (dy != curDy) {
                 if (runStart != Integer.MIN_VALUE) {
-                    context.fill(cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
+                    BurmaldaRenderCompat.fill(context, cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
                     runStart = Integer.MIN_VALUE;
                 }
                 curDy = dy;
@@ -396,15 +349,15 @@ public class BurmaldaHud {
             boolean in = full || ((((ringAng[i] - fromDeg) % 360f) + 360f) % 360f) <= span;
             if (in) {
                 if (runStart == Integer.MIN_VALUE) { runStart = dx; runEnd = dx + 1; }
-                else if (dx == runEnd) { runEnd = dx + 1; }           // contiguous — extend the run
-                else { context.fill(cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb); runStart = dx; runEnd = dx + 1; }
+                else if (dx == runEnd) { runEnd = dx + 1; }
+                else { BurmaldaRenderCompat.fill(context, cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb); runStart = dx; runEnd = dx + 1; }
             } else if (runStart != Integer.MIN_VALUE) {
-                context.fill(cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
+                BurmaldaRenderCompat.fill(context, cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
                 runStart = Integer.MIN_VALUE;
             }
         }
         if (runStart != Integer.MIN_VALUE) {
-            context.fill(cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
+            BurmaldaRenderCompat.fill(context, cx + runStart, cy + curDy, cx + runEnd, cy + curDy + 1, argb);
         }
     }
 }

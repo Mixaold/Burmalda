@@ -5,16 +5,14 @@ import com.mixaold.burmalda.sound.BurmaldaSounds;
 import com.mixaold.burmalda.state.BurmaldaState;
 import com.mixaold.burmalda.util.BurmaldaLogger;
 import com.mixaold.burmalda.util.BurmaldaCompat;
-import net.minecraft.entity.decoration.ArmorStandEntity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.network.packet.s2c.play.EntitiesDestroyS2CPacket;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import java.util.*;
 
 public class DebuffManager {
@@ -37,7 +35,13 @@ public class DebuffManager {
     private static final int RECENT_MEMORY = 5;
 
     // Floating nametag entities above player heads
-    private record DisplayEntry(ArmorStandEntity entity, ServerWorld world) {}
+    private static final class DisplayEntry {
+        final ArmorStand entity;
+        final ServerLevel world;
+        DisplayEntry(ArmorStand entity, ServerLevel world) { this.entity = entity; this.world = world; }
+        ArmorStand entity() { return entity; }
+        ServerLevel world() { return world; }
+    }
     private static final Map<UUID, DisplayEntry> debuffDisplayIds = new HashMap<>();
 
     private static final Random RANDOM = new Random();
@@ -48,12 +52,12 @@ public class DebuffManager {
     private static final java.util.Map<UUID, String> pendingTip = new java.util.HashMap<>();
     private static String pendingGroupTip = null;
     // Only debuffs with a hidden mechanic or a non-obvious exploit get a tip.
-    private static final java.util.Set<String> TIPPED = java.util.Set.of(
+    private static final java.util.Set<String> TIPPED = new java.util.HashSet<>(java.util.Arrays.asList(
         "dublyor","obshchaga","goryachaya_kartoshka","ekho_urona","obratnaya_zhizn",
         "obratnyy_golod","slepoe_doverie","dezhavu","bomba","chernaya_dyra","prityazhenie",
         "motyga_sudby","kvantovy_ryukzak","kleptoman","vspylchivyy_borov","nablyudatel",
         "slepoy_auktsion","epidemiya","shakhed","feromony","kollektory","tekhpodderzhka"
-    );
+    ));
 
     private static void maybeScheduleTip(UUID uuid, String id) {
         if (TIPPED.contains(id) && RANDOM.nextInt(100) < TIP_CHANCE_PCT)
@@ -62,32 +66,38 @@ public class DebuffManager {
             pendingTip.remove(uuid);
     }
 
-    private static void sendTip(ServerPlayerEntity player, String key) {
-        player.sendMessage(net.minecraft.text.Text.translatableWithFallback("burmalda.tip.prefix", "§b[Tip] §f")
-                .append(net.minecraft.text.Text.translatableWithFallback(key, "")), false);
+    private static void sendTip(ServerPlayer player, String key) {
+        com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.tip.prefix", "§b[Tip] §f")
+                .append(BurmaldaCompat.tr(key, "")), false);
     }
 
-    private record ActiveEntry(Debuff debuff, int[] ticks) {}
+    private static final class ActiveEntry {
+        final Debuff debuff;
+        final int[] ticks;
+        ActiveEntry(Debuff debuff, int[] ticks) { this.debuff = debuff; this.ticks = ticks; }
+        Debuff debuff() { return debuff; }
+        int[] ticks() { return ticks; }
+    }
 
     // ─── Assign solo debuffs to all online players ───────────────────────────
     public static void assignSoloDebuffs(MinecraftServer server) {
-        List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+        List<ServerPlayer> players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
 
-        for (ServerPlayerEntity player : players) {
+        for (ServerPlayer player : players) {
             endPlayerDebuff(server, player);
         }
 
-        for (ServerPlayerEntity player : players) {
-            if (activeDebuffs.containsKey(player.getUuid())) continue;
+        for (ServerPlayer player : players) {
+            if (activeDebuffs.containsKey(player.getUUID())) continue;
 
-            if (skipNextSoloAll || skipNextSoloSet.remove(player.getUuid())) {
-                player.sendMessage(Text.translatableWithFallback("burmalda.chat.wheel.skip", "§a[🎰 Wheel of Fortune] §fLuck spared you — debuff skipped!"), false);
+            if (skipNextSoloAll || skipNextSoloSet.remove(player.getUUID())) {
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(player, BurmaldaCompat.tr("burmalda.chat.wheel.skip", "§a[🎰 Wheel of Fortune] §fLuck spared you — debuff skipped!"), false);
                 BurmaldaNetwork.sendWheelSkip(player);
                 continue;
             }
 
-            Debuff debuff = pickSoloDebuff(player.getUuid());
+            Debuff debuff = pickSoloDebuff(player.getUUID());
             applyDebuffToPlayer(server, player, debuff);
         }
 
@@ -116,13 +126,13 @@ public class DebuffManager {
         return pool.get(RANDOM.nextInt(pool.size()));
     }
 
-    private static void applyDebuffToPlayer(MinecraftServer server, ServerPlayerEntity player,
+    private static void applyDebuffToPlayer(MinecraftServer server, ServerPlayer player,
                                              Debuff debuff) {
         debuff.onStart(player);
-        activeDebuffs.put(player.getUuid(), new ActiveEntry(debuff, new int[]{0}));
+        activeDebuffs.put(player.getUUID(), new ActiveEntry(debuff, new int[]{0}));
 
         // Track last RECENT_MEMORY debuffs per player independently
-        Deque<String> recent = recentDebuffs.computeIfAbsent(player.getUuid(), k -> new ArrayDeque<>());
+        Deque<String> recent = recentDebuffs.computeIfAbsent(player.getUUID(), k -> new ArrayDeque<>());
         recent.addLast(debuff.getId());
         if (recent.size() > RECENT_MEMORY) recent.removeFirst();
 
@@ -131,22 +141,22 @@ public class DebuffManager {
         BurmaldaLogger.info("Assigned " + debuff.getId() + " to " + player.getName().getString());
 
         // Announce in chat who got which debuff
-        String localName = net.minecraft.text.Text.translatableWithFallback(
+        String localName = BurmaldaCompat.tr(
                 "burmalda.debuff." + debuff.getId() + ".name", debuff.getName()).getString();
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.assigned",
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.assigned",
                         "§c[Burmalda] §e%s §7got: §f%s",
                         player.getName().getString(), localName), false);
 
         BurmaldaState state = BurmaldaState.getServerState(server);
-        state.playerDebuffMap.put(player.getUuid(), debuff.getId());
-        state.markDirty();
+        state.playerDebuffMap.put(player.getUUID(), debuff.getId());
+        state.setDirty();
 
         // Spawn floating nametag above player
         spawnDebuffDisplay(player, debuff.getId(), debuff.getName());
 
         // Maybe queue a helpful/funny tip to show 3 s later
-        maybeScheduleTip(player.getUuid(), debuff.getId());
+        maybeScheduleTip(player.getUUID(), debuff.getId());
 
         if ("obshchaga".equals(debuff.getId())) {
             setupObshchaga(server, player);
@@ -155,53 +165,53 @@ public class DebuffManager {
 
     // ─── Floating nametag (ArmorStand) management ────────────────────────────
 
-    private static void spawnDebuffDisplay(ServerPlayerEntity player, String debuffId, String fallbackName) {
+    private static void spawnDebuffDisplay(ServerPlayer player, String debuffId, String fallbackName) {
         clearDebuffDisplay(player);
 
-        ArmorStandEntity stand = BurmaldaCompat.create(EntityType.ARMOR_STAND, com.mixaold.burmalda.util.BurmaldaCompat.world(player));
+        ArmorStand stand = BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.ARMOR_STAND, com.mixaold.burmalda.util.BurmaldaCompat.world(player));
         if (stand == null) return;
 
         ((com.mixaold.burmalda.mixin.ArmorStandMarkerInvoker) stand).burmalda$setMarker(true);
         stand.setCustomName(
-                Text.translatableWithFallback("burmalda.debuff." + debuffId + ".name", fallbackName)
-                        .formatted(Formatting.YELLOW));
+                BurmaldaCompat.tr("burmalda.debuff." + debuffId + ".name", fallbackName)
+                        .withStyle(ChatFormatting.YELLOW));
         stand.setCustomNameVisible(true);
         stand.setInvisible(true);
         stand.setNoGravity(true);
-        stand.setInvulnerable(true);
+        com.mixaold.burmalda.util.BurmaldaCompat.setInvulnerable(stand, true);
         stand.setSilent(true);
-        stand.addCommandTag("burmalda_display");
+        stand.addTag("burmalda_display");
         // marker renders name at exact entity Y — put just above player head nametag
-        stand.setPosition(player.getX(), player.getY() + 2.1, player.getZ());
-        ServerWorld spawnWorld = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        spawnWorld.spawnEntity(stand);
+        stand.setPos(player.getX(), player.getY() + 2.1, player.getZ());
+        ServerLevel spawnWorld = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        spawnWorld.addFreshEntity(stand);
         // Hide the stand from its own owner — others still see the label
-        player.networkHandler.sendPacket(new EntitiesDestroyS2CPacket(stand.getId()));
+        player.connection.send(new ClientboundRemoveEntitiesPacket(stand.getId()));
 
-        debuffDisplayIds.put(player.getUuid(), new DisplayEntry(stand, spawnWorld));
+        debuffDisplayIds.put(player.getUUID(), new DisplayEntry(stand, spawnWorld));
     }
 
-    private static void clearDebuffDisplay(ServerPlayerEntity player) {
-        DisplayEntry entry = debuffDisplayIds.remove(player.getUuid());
+    private static void clearDebuffDisplay(ServerPlayer player) {
+        DisplayEntry entry = debuffDisplayIds.remove(player.getUUID());
         if (entry == null) return;
-        if (!entry.entity().isRemoved()) entry.entity().remove(net.minecraft.entity.Entity.RemovalReason.DISCARDED);
+        if (!com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(entry.entity())) com.mixaold.burmalda.util.BurmaldaCompat.discard(entry.entity());
     }
 
-    public static void onPlayerDisconnect(ServerPlayerEntity player) {
+    public static void onPlayerDisconnect(ServerPlayer player) {
         clearDebuffDisplay(player);
     }
 
     // ─── Obshchaga: link host with available others (1 or 2) ─────────────────
-    private static void setupObshchaga(MinecraftServer server, ServerPlayerEntity host) {
-        List<ServerPlayerEntity> others = new ArrayList<>(server.getPlayerManager().getPlayerList());
+    private static void setupObshchaga(MinecraftServer server, ServerPlayer host) {
+        List<ServerPlayer> others = new ArrayList<>(server.getPlayerList().getPlayers());
         others.remove(host);
         Collections.shuffle(others, RANDOM);
 
         ObshchagaLink link = new ObshchagaLink(host);
 
-        for (ServerPlayerEntity partner : others) {
+        for (ServerPlayer partner : others) {
             link.addPlayer(partner);
-            Debuff pd = pickSoloDebuff(partner.getUuid());
+            Debuff pd = pickSoloDebuff(partner.getUUID());
             applyDebuffToPlayer(server, partner, pd);
         }
 
@@ -210,13 +220,13 @@ public class DebuffManager {
     }
 
     /** Called when a new player joins — adds them to any active Obshchaga with room. */
-    public static void tryAddToObshchaga(MinecraftServer server, ServerPlayerEntity newPlayer) {
+    public static void tryAddToObshchaga(MinecraftServer server, ServerPlayer newPlayer) {
         for (ObshchagaLink link : obshchagaLinks) {
-            if (!link.contains(newPlayer.getUuid())) {
+            if (!link.contains(newPlayer.getUUID())) {
                 link.addPlayer(newPlayer);
                 broadcastObshchagaLink(server, link);
-                newPlayer.sendMessage(
-                        Text.translatableWithFallback("burmalda.chat.obshchaga.joined", "§c[Dorm] §fYou were pulled in. You're now linked."), false);
+                com.mixaold.burmalda.util.BurmaldaCompat.msg(newPlayer, 
+                        BurmaldaCompat.tr("burmalda.chat.obshchaga.joined", "§c[Dorm] §fYou were pulled in. You're now linked."), false);
                 return;
             }
         }
@@ -225,22 +235,22 @@ public class DebuffManager {
     private static void broadcastObshchagaLink(MinecraftServer server, ObshchagaLink link) {
         List<String> names = new ArrayList<>();
         for (UUID uuid : link.getPlayerUuids()) {
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
+            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
             if (p != null) names.add(p.getName().getString());
         }
         String joined = String.join("§f, §e", names);
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.obshchaga.linked", "§c[Burmalda] §fDorm linked: §e%s§f!", joined), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.obshchaga.linked", "§c[Burmalda] §fDorm linked: §e%s§f!", joined), false);
         String linkedNames = String.join(", ", names);
         for (UUID uuid : link.getPlayerUuids()) {
-            ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
+            ServerPlayer p = server.getPlayerList().getPlayer(uuid);
             if (p != null) BurmaldaNetwork.sendObshchagaLink(p, linkedNames);
         }
     }
 
     // ─── End player debuff ────────────────────────────────────────────────────
-    private static void endPlayerDebuff(MinecraftServer server, ServerPlayerEntity player) {
-        ActiveEntry entry = activeDebuffs.remove(player.getUuid());
+    private static void endPlayerDebuff(MinecraftServer server, ServerPlayer player) {
+        ActiveEntry entry = activeDebuffs.remove(player.getUUID());
         if (entry == null) return;
         try {
             entry.debuff().onEnd(player);
@@ -252,12 +262,12 @@ public class DebuffManager {
         clearDebuffDisplay(player);
 
         obshchagaLinks.removeIf(link -> {
-            if (link.contains(player.getUuid())) {
+            if (link.contains(player.getUUID())) {
                 // Clear the "Связаны" indicator for every surviving member of this link
                 // (partners keep a different active debuff, so their state won't self-clear).
                 for (UUID uuid : link.getPlayerUuids()) {
-                    if (uuid.equals(player.getUuid())) continue;
-                    ServerPlayerEntity p = server.getPlayerManager().getPlayer(uuid);
+                    if (uuid.equals(player.getUUID())) continue;
+                    ServerPlayer p = server.getPlayerList().getPlayer(uuid);
                     if (p != null) BurmaldaNetwork.sendObshchagaLink(p, "");
                 }
                 // Pass player directly so their snapshot can be restored even if they're disconnecting
@@ -270,13 +280,13 @@ public class DebuffManager {
 
     // ─── Tick all active player debuffs ──────────────────────────────────────
     public static void tickPlayerDebuffs(MinecraftServer server) {
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ActiveEntry entry = activeDebuffs.get(player.getUuid());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ActiveEntry entry = activeDebuffs.get(player.getUUID());
             if (entry == null) continue;
 
             entry.ticks()[0]++;
             if (entry.ticks()[0] == TIP_DELAY_TICKS) {
-                String tk = pendingTip.remove(player.getUuid());
+                String tk = pendingTip.remove(player.getUUID());
                 if (tk != null) sendTip(player, tk);
             }
             try {
@@ -286,22 +296,22 @@ public class DebuffManager {
             }
 
             // Sync nametag position to follow player
-            DisplayEntry displayEntry = debuffDisplayIds.get(player.getUuid());
+            DisplayEntry displayEntry = debuffDisplayIds.get(player.getUUID());
             if (displayEntry != null) {
                 // If player changed dimension, remove old stand from the old world first
                 if (displayEntry.world() != com.mixaold.burmalda.util.BurmaldaCompat.world(player)) {
-                    if (!displayEntry.entity().isRemoved())
-                        displayEntry.entity().remove(net.minecraft.entity.Entity.RemovalReason.DISCARDED);
-                    debuffDisplayIds.remove(player.getUuid());
+                    if (!com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(displayEntry.entity()))
+                        com.mixaold.burmalda.util.BurmaldaCompat.discard(displayEntry.entity());
+                    debuffDisplayIds.remove(player.getUUID());
                     spawnDebuffDisplay(player, entry.debuff().getId(), entry.debuff().getName());
-                } else if (!displayEntry.entity().isRemoved()) {
-                    displayEntry.entity().setPosition(player.getX(), player.getY() + 2.1, player.getZ());
+                } else if (!com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(displayEntry.entity())) {
+                    displayEntry.entity().setPos(player.getX(), player.getY() + 2.1, player.getZ());
                     if (entry.ticks()[0] % 20 == 0) {
-                        player.networkHandler.sendPacket(
-                                new EntitiesDestroyS2CPacket(displayEntry.entity().getId()));
+                        player.connection.send(
+                                new ClientboundRemoveEntitiesPacket(displayEntry.entity().getId()));
                     }
                 } else {
-                    debuffDisplayIds.remove(player.getUuid());
+                    debuffDisplayIds.remove(player.getUUID());
                     spawnDebuffDisplay(player, entry.debuff().getId(), entry.debuff().getName());
                 }
             }
@@ -317,7 +327,7 @@ public class DebuffManager {
         pendingGroupTip = (TIPPED.contains(group.getId()) && RANDOM.nextInt(100) < TIP_CHANCE_PCT)
                 ? "burmalda.tip." + group.getId() : null;
 
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendGroupDebuffStart(player, group.getId(), group.getName(), group.getDescription());
         }
 
@@ -326,7 +336,7 @@ public class DebuffManager {
         BurmaldaState state = BurmaldaState.getServerState(server);
         state.currentGroupDebuffId = group.getId();
         state.groupDebuffTicks = 0;
-        state.markDirty();
+        state.setDirty();
     }
 
     // ─── Tick group debuff ────────────────────────────────────────────────────
@@ -334,7 +344,7 @@ public class DebuffManager {
         if (activeGroupDebuff == null) return;
         groupTicks++;
         if (groupTicks == TIP_DELAY_TICKS && pendingGroupTip != null) {
-            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) sendTip(p, pendingGroupTip);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) sendTip(p, pendingGroupTip);
             pendingGroupTip = null;
         }
         try {
@@ -352,7 +362,7 @@ public class DebuffManager {
         } catch (Exception e) {
             BurmaldaLogger.error("Error ending group debuff " + activeGroupDebuff.getId(), e);
         }
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendGroupDebuffEnded(player);
         }
         BurmaldaLogger.info("Group debuff ended: " + activeGroupDebuff.getId());
@@ -362,21 +372,21 @@ public class DebuffManager {
         BurmaldaState state = BurmaldaState.getServerState(server);
         state.currentGroupDebuffId = null;
         state.groupDebuffTicks = 0;
-        state.markDirty();
+        state.setDirty();
     }
 
     // ─── Broadcast timer sync ─────────────────────────────────────────────────
     public static void broadcastTimerSync(MinecraftServer server, int ticksRemaining, int cycleCount) {
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendTimerSync(player, ticksRemaining, cycleCount);
         }
     }
 
     // ─── Damage propagation for Obshchaga ────────────────────────────────────
-    public static void onPlayerBlockBreak(ServerPlayerEntity player,
-                                          net.minecraft.util.math.BlockPos pos,
-                                          net.minecraft.block.BlockState state) {
-        ActiveEntry entry = activeDebuffs.get(player.getUuid());
+    public static void onPlayerBlockBreak(ServerPlayer player,
+                                          net.minecraft.core.BlockPos pos,
+                                          net.minecraft.world.level.block.state.BlockState state) {
+        ActiveEntry entry = activeDebuffs.get(player.getUUID());
         if (entry == null) return;
         try {
             entry.debuff().onBlockBreak(player, pos, state);
@@ -385,15 +395,15 @@ public class DebuffManager {
         }
     }
 
-    public static void onPlayerDamaged(ServerPlayerEntity victim, float amount) {
+    public static void onPlayerDamaged(ServerPlayer victim, float amount) {
         for (ObshchagaLink link : obshchagaLinks) {
-            if (!link.contains(victim.getUuid()) || link.isReplicating) continue;
+            if (!link.contains(victim.getUUID()) || link.isReplicating) continue;
             link.isReplicating = true;
             for (UUID uuid : link.getPlayerUuids()) {
-                if (uuid.equals(victim.getUuid())) continue;
-                ServerPlayerEntity other = com.mixaold.burmalda.util.BurmaldaCompat.server(victim).getPlayerManager().getPlayer(uuid);
+                if (uuid.equals(victim.getUUID())) continue;
+                ServerPlayer other = com.mixaold.burmalda.util.BurmaldaCompat.server(victim).getPlayerList().getPlayer(uuid);
                 if (other != null && other.isAlive()) {
-                    BurmaldaCompat.damage(other, com.mixaold.burmalda.util.BurmaldaCompat.world(victim).getDamageSources().generic(), amount);
+                    BurmaldaCompat.damage(other, BurmaldaCompat.genericDamage(com.mixaold.burmalda.util.BurmaldaCompat.world(victim)), amount);
                 }
             }
             link.isReplicating = false;
@@ -401,10 +411,10 @@ public class DebuffManager {
     }
 
     // ─── Inventory change propagation for Obshchaga ──────────────────────────
-    public static void onPlayerDropItem(ServerPlayerEntity dropper, net.minecraft.item.ItemStack stack) {
+    public static void onPlayerDropItem(ServerPlayer dropper, net.minecraft.world.item.ItemStack stack) {
         // tickObshchagaLinks handles this, but force an immediate sync on drop
         for (ObshchagaLink link : obshchagaLinks) {
-            if (!link.contains(dropper.getUuid()) || link.isReplicating) continue;
+            if (!link.contains(dropper.getUUID()) || link.isReplicating) continue;
             link.tickSync(com.mixaold.burmalda.util.BurmaldaCompat.server(dropper));
             break;
         }
@@ -418,7 +428,7 @@ public class DebuffManager {
 
     // ─── Debug / command helpers ──────────────────────────────────────────────
 
-    public static void forceAssignSolo(MinecraftServer server, ServerPlayerEntity player, Debuff debuff) {
+    public static void forceAssignSolo(MinecraftServer server, ServerPlayer player, Debuff debuff) {
         endPlayerDebuff(server, player);
         applyDebuffToPlayer(server, player, debuff);
     }
@@ -430,13 +440,13 @@ public class DebuffManager {
         group.onGroupStart(server);
         pendingGroupTip = (TIPPED.contains(group.getId()) && RANDOM.nextInt(100) < TIP_CHANCE_PCT)
                 ? "burmalda.tip." + group.getId() : null;
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendGroupDebuffStart(p, group.getId(), group.getName(), group.getDescription());
         }
         BurmaldaState state = BurmaldaState.getServerState(server);
         state.currentGroupDebuffId = group.getId();
         state.groupDebuffTicks = 0;
-        state.markDirty();
+        state.setDirty();
     }
 
     /**
@@ -447,20 +457,20 @@ public class DebuffManager {
     public static void clearActive(MinecraftServer server, java.util.Collection<String> targetNames) {
         BurmaldaState state = BurmaldaState.getServerState(server);
         if (targetNames == null || targetNames.isEmpty()) {
-            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) endPlayerDebuff(server, p);
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) endPlayerDebuff(server, p);
             if (activeGroupDebuff != null) endGroupDebuff(server);
             state.playerDebuffMap.clear();
         } else {
             for (String name : targetNames) {
-                ServerPlayerEntity p = server.getPlayerManager().getPlayer(name);
-                if (p != null) { endPlayerDebuff(server, p); state.playerDebuffMap.remove(p.getUuid()); }
+                ServerPlayer p = server.getPlayerList().getPlayerByName(name);
+                if (p != null) { endPlayerDebuff(server, p); state.playerDebuffMap.remove(p.getUUID()); }
             }
         }
-        state.markDirty();
+        state.setDirty();
     }
 
     public static void forceReset(MinecraftServer server) {
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             endPlayerDebuff(server, player);
         }
         if (activeGroupDebuff != null) endGroupDebuff(server);
@@ -472,7 +482,7 @@ public class DebuffManager {
         state.currentGroupDebuffId = null;
         state.ticksInCycle = 0;
         state.cycleCount = 0;
-        state.markDirty();
+        state.setDirty();
     }
 
     public static void onModStart(MinecraftServer server) {
@@ -484,13 +494,13 @@ public class DebuffManager {
         skipNextSoloAll = false;
         skipNextSoloSet.clear();
         debuffDisplayIds.values().forEach(e -> {
-            if (!e.entity().isRemoved()) e.entity().remove(net.minecraft.entity.Entity.RemovalReason.DISCARDED);
+            if (!com.mixaold.burmalda.util.BurmaldaCompat.isRemoved(e.entity())) com.mixaold.burmalda.util.BurmaldaCompat.discard(e.entity());
         });
         debuffDisplayIds.clear();
         // Reset any debuff-specific static flags that survive world reloads
         com.mixaold.burmalda.debuff.group.MagazinZakrytDebuff.containersBlocked = false;
         // Notify connected players
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             BurmaldaNetwork.sendDebuffCleared(player);
             BurmaldaNetwork.sendGroupDebuffEnded(player);
         }
@@ -511,8 +521,8 @@ public class DebuffManager {
     }
 
     public static void markDebuffFailed(MinecraftServer server, String debuffId) {
-        for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
-            Debuff d = getActiveDebuff(p.getUuid());
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            Debuff d = getActiveDebuff(p.getUUID());
             if (d != null && d.getId().equals(debuffId)) {
                 BurmaldaNetwork.sendDebuffFailed(p);
                 break;

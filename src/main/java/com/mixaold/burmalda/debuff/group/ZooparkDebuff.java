@@ -1,18 +1,18 @@
 package com.mixaold.burmalda.debuff.group;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.advancement.BurmaldaAdvancements;
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.boss.WitherEntity;
-import net.minecraft.entity.mob.*;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.text.Text;
-
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -25,10 +25,10 @@ public class ZooparkDebuff extends Debuff {
     private static final int MOBS_ON_RESPAWN  = 5;
     private static final double WITHER_LEASH_DIST = 300.0; // kill wither if all players farther
 
-    private static final List<EntityType<? extends MobEntity>> TYPES = List.of(
-            EntityType.ZOMBIE, EntityType.SKELETON, EntityType.CAVE_SPIDER,
-            EntityType.PILLAGER, EntityType.VINDICATOR, EntityType.RAVAGER,
-            EntityType.WITCH, EntityType.DROWNED, EntityType.WITHER_SKELETON
+    private static final List<EntityType<? extends Mob>> TYPES = java.util.Arrays.asList(
+            com.mixaold.burmalda.util.BurmaldaEntities.ZOMBIE, com.mixaold.burmalda.util.BurmaldaEntities.SKELETON, com.mixaold.burmalda.util.BurmaldaEntities.CAVE_SPIDER,
+            com.mixaold.burmalda.util.BurmaldaEntities.PILLAGER, com.mixaold.burmalda.util.BurmaldaEntities.VINDICATOR, com.mixaold.burmalda.util.BurmaldaEntities.RAVAGER,
+            com.mixaold.burmalda.util.BurmaldaEntities.WITCH, com.mixaold.burmalda.util.BurmaldaEntities.DROWNED, com.mixaold.burmalda.util.BurmaldaEntities.WITHER_SKELETON
     );
 
     // Wither tracking: entity IDs of active withers
@@ -47,8 +47,8 @@ public class ZooparkDebuff extends Debuff {
         witherIds.clear();
         witherEverSpawned = false;
         witherSpawnCount  = 0;
-        server.getPlayerManager().broadcast(
-                Text.translatableWithFallback("burmalda.chat.zoopark.start", "§6[Zoo] §fThe cage doors are open. Not a metaphor."), false);
+        BurmaldaCompat.broadcast(server, 
+                BurmaldaCompat.tr("burmalda.chat.zoopark.start", "§6[Zoo] §fThe cage doors are open. Not a metaphor."), false);
         spawnWave(server, MOBS_ON_START);
     }
 
@@ -61,21 +61,21 @@ public class ZooparkDebuff extends Debuff {
 
         // Check Wither leash: kill any Wither that strays >300 blocks from all players
         if (ticksActive % 40 == 0 && !witherIds.isEmpty()) {
-            List<ServerPlayerEntity> players = server.getPlayerManager().getPlayerList();
+            List<ServerPlayer> players = server.getPlayerList().getPlayers();
             List<Integer> dead = new ArrayList<>();
             for (int wid : witherIds) {
                 Entity entity = findEntity(server, wid);
                 if (entity == null) { dead.add(wid); continue; }
                 double minDist = Double.MAX_VALUE;
-                for (ServerPlayerEntity p : players) {
-                    double d = entity.squaredDistanceTo(p);
+                for (ServerPlayer p : players) {
+                    double d = entity.distanceToSqr(p);
                     if (d < minDist) minDist = d;
                 }
                 if (minDist > WITHER_LEASH_DIST * WITHER_LEASH_DIST) {
-                    entity.remove(Entity.RemovalReason.DISCARDED);
+                    BurmaldaCompat.discard(entity);
                     dead.add(wid);
-                    server.getPlayerManager().broadcast(
-                            Text.translatableWithFallback("burmalda.chat.zoopark.wither_gone", "§8[Zoo] §7Wither dissolved. Smart."), false);
+                    BurmaldaCompat.broadcast(server, 
+                            BurmaldaCompat.tr("burmalda.chat.zoopark.wither_gone", "§8[Zoo] §7Wither dissolved. Smart."), false);
                 }
             }
             witherIds.removeAll(dead);
@@ -87,13 +87,13 @@ public class ZooparkDebuff extends Debuff {
         // Clean up remaining withers (DISCARDED — no drops)
         for (int wid : witherIds) {
             Entity entity = findEntity(server, wid);
-            if (entity != null) entity.remove(Entity.RemovalReason.DISCARDED);
+            if (entity != null) BurmaldaCompat.discard(entity);
         }
         witherIds.clear();
 
         // Achievement: survived Зоопарк when a Wither was present
         if (witherEverSpawned) {
-            for (ServerPlayerEntity p : server.getPlayerManager().getPlayerList()) {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
                 if (p.isAlive()) {
                     BurmaldaAdvancements.trigger(p, BurmaldaAdvancements.ZOOPARK_WITHER_SURVIVED);
                 }
@@ -103,25 +103,25 @@ public class ZooparkDebuff extends Debuff {
     }
 
     private Entity findEntity(MinecraftServer server, int id) {
-        for (ServerWorld w : server.getWorlds()) {
-            Entity e = w.getEntityById(id);
+        for (ServerLevel w : server.getAllLevels()) {
+            Entity e = w.getEntity(id);
             if (e != null) return e;
         }
         return null;
     }
 
     private void spawnWave(MinecraftServer server, int count) {
-        for (ServerPlayerEntity player : server.getPlayerManager().getPlayerList()) {
-            ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerLevel world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
             for (int i = 0; i < count; i++) {
-                EntityType<? extends MobEntity> type = TYPES.get(RANDOM.nextInt(TYPES.size()));
-                MobEntity mob = com.mixaold.burmalda.util.BurmaldaCompat.create(type, world);
+                EntityType<? extends Mob> type = TYPES.get(RANDOM.nextInt(TYPES.size()));
+                Mob mob = com.mixaold.burmalda.util.BurmaldaCompat.create(type, world);
                 if (mob == null) continue;
                 double ox = (RANDOM.nextDouble() - 0.5) * 10;
                 double oz = (RANDOM.nextDouble() - 0.5) * 10;
-                mob.setPosition(player.getX() + ox, player.getY(), player.getZ() + oz);
+                mob.setPos(player.getX() + ox, player.getY(), player.getZ() + oz);
                 mob.setTarget(player);
-                world.spawnEntity(mob);
+                world.addFreshEntity(mob);
             }
 
             // 10% chance to spawn a Wither per player per wave
@@ -131,24 +131,24 @@ public class ZooparkDebuff extends Debuff {
         }
     }
 
-    private void spawnWither(ServerWorld world, ServerPlayerEntity player) {
+    private void spawnWither(ServerLevel world, ServerPlayer player) {
         if (witherSpawnCount >= 2) return;
 
-        WitherEntity wither = com.mixaold.burmalda.util.BurmaldaCompat.create(EntityType.WITHER, world);
+        WitherBoss wither = com.mixaold.burmalda.util.BurmaldaCompat.create(com.mixaold.burmalda.util.BurmaldaEntities.WITHER, world);
         if (wither == null) return;
         double ox = (RANDOM.nextDouble() - 0.5) * 14;
         double oz = (RANDOM.nextDouble() - 0.5) * 14;
-        wither.setPosition(player.getX() + ox, player.getY() + 3, player.getZ() + oz);
+        wither.setPos(player.getX() + ox, player.getY() + 3, player.getZ() + oz);
         wither.setTarget(player);
-        wither.setPersistent();
-        world.spawnEntity(wither);
+        wither.setPersistenceRequired();
+        world.addFreshEntity(wither);
         witherIds.add(wither.getId());
         witherEverSpawned = true;
         witherSpawnCount++;
 
-        net.minecraft.text.Text witherMsg = witherSpawnCount == 2
-                ? Text.translatableWithFallback("burmalda.chat.zoopark.wither2", "§4[Zoo] §cWHAT?? ANOTHER ONE?!??!?!?")
-                : Text.translatableWithFallback("burmalda.chat.zoopark.wither1", "§4[Zoo] §cWITHER HAS ENTERED THE CHAT. Pray.");
-        world.getServer().getPlayerManager().broadcast(witherMsg, false);
+        net.minecraft.network.chat.Component witherMsg = witherSpawnCount == 2
+                ? BurmaldaCompat.tr("burmalda.chat.zoopark.wither2", "§4[Zoo] §cWHAT?? ANOTHER ONE?!??!?!?")
+                : BurmaldaCompat.tr("burmalda.chat.zoopark.wither1", "§4[Zoo] §cWITHER HAS ENTERED THE CHAT. Pray.");
+        BurmaldaCompat.broadcast(world.getServer(), witherMsg, false);
     }
 }

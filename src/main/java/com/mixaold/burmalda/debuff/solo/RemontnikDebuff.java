@@ -2,13 +2,13 @@ package com.mixaold.burmalda.debuff.solo;
 
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.block.Block;
-import net.minecraft.block.FluidBlock;
-import net.minecraft.block.Blocks;
-import net.minecraft.registry.Registries;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.server.world.ServerWorld;
-import net.minecraft.util.math.BlockPos;
+import com.mixaold.burmalda.util.BurmaldaCompat;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -21,16 +21,14 @@ public class RemontnikDebuff extends Debuff {
 
     private static List<Block> getBlocks() {
         if (BLOCKS.isEmpty()) {
-            Registries.BLOCK.stream()
-                .filter(b -> {
-                    if (b == Blocks.AIR || b == Blocks.CAVE_AIR || b == Blocks.VOID_AIR) return false;
-                    if (b instanceof FluidBlock) return false;
-                    if (b == Blocks.WATER || b == Blocks.LAVA) return false;
-                    if (b == Blocks.FIRE || b == Blocks.SOUL_FIRE) return false;
-                    if (b == Blocks.END_PORTAL || b == Blocks.NETHER_PORTAL || b == Blocks.END_GATEWAY) return false;
-                    return true;
-                })
-                .forEach(BLOCKS::add);
+            for (Block b : BurmaldaCompat.allBlocks()) {
+                if (b == Blocks.AIR || b == Blocks.CAVE_AIR || b == Blocks.VOID_AIR) continue;
+                if (b instanceof LiquidBlock) continue;
+                if (b == Blocks.WATER || b == Blocks.LAVA) continue;
+                if (b == Blocks.FIRE || b == Blocks.SOUL_FIRE) continue;
+                if (b == Blocks.END_PORTAL || b == Blocks.NETHER_PORTAL || b == Blocks.END_GATEWAY) continue;
+                BLOCKS.add(b);
+            }
         }
         return BLOCKS;
     }
@@ -44,26 +42,24 @@ public class RemontnikDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        lastPos = player.getBlockPos();
-    }
+    public void onStart(ServerPlayer player) { lastPos = player.blockPosition(); }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        lastPos = null;
-    }
+    public void onEnd(ServerPlayer player) { lastPos = null; }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
-        BlockPos current = player.getBlockPos();
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
+        BlockPos current = player.blockPosition();
         if (current.equals(lastPos)) return;
         lastPos = current;
 
-        ServerWorld world = com.mixaold.burmalda.util.BurmaldaCompat.world(player);
-        BlockPos below = current.down();
-        if (!world.isAir(below)) {
+        ServerLevel world = BurmaldaCompat.world(player);
+        BlockPos below = current.below();
+        if (!world.isEmptyBlock(below)) {
             List<Block> pool = getBlocks();
-            world.setBlockState(below, pool.get(RANDOM.nextInt(pool.size())).getDefaultState());
+            if (!pool.isEmpty()) {
+                world.setBlockAndUpdate(below, pool.get(RANDOM.nextInt(pool.size())).defaultBlockState());
+            }
         }
     }
 }

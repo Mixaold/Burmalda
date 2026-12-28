@@ -1,12 +1,13 @@
 package com.mixaold.burmalda.debuff.solo;
 
+import com.mixaold.burmalda.util.BurmaldaCompat;
+
 import com.mixaold.burmalda.debuff.Debuff;
 import com.mixaold.burmalda.debuff.DebuffType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.math.Box;
-
 import java.util.List;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 
 public class RadioaktivnyDebuff extends Debuff {
 
@@ -19,28 +20,28 @@ public class RadioaktivnyDebuff extends Debuff {
     }
 
     @Override
-    public void onStart(ServerPlayerEntity player) {
-        player.setGlowing(true);
+    public void onStart(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.setGlowing(player, true);
     }
 
     @Override
-    public void onEnd(ServerPlayerEntity player) {
-        player.setGlowing(false);
+    public void onEnd(ServerPlayer player) {
+        com.mixaold.burmalda.util.BurmaldaCompat.setGlowing(player, false);
     }
 
     @Override
-    public void onPlayerTick(ServerPlayerEntity player, int ticksActive) {
+    public void onPlayerTick(ServerPlayer player, int ticksActive) {
         if (ticksActive % 20 == 0) {
-            player.setGlowing(true);
+            com.mixaold.burmalda.util.BurmaldaCompat.setGlowing(player, true);
         }
         if (ticksActive % INTERVAL != 0) return;
 
-        Box box = Box.of(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 8, 6, 8);
-        List<LivingEntity> nearby = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesByClass(
+        AABB box = com.mixaold.burmalda.util.BurmaldaCompat.aabbOfSize(com.mixaold.burmalda.util.BurmaldaCompat.pos(player), 8, 6, 8);
+        List<LivingEntity> nearby = com.mixaold.burmalda.util.BurmaldaCompat.world(player).getEntitiesOfClass(
                 LivingEntity.class, box, e -> e.isAlive() && e != player);
 
         for (LivingEntity entity : nearby) {
-            com.mixaold.burmalda.util.BurmaldaCompat.damage(entity, com.mixaold.burmalda.util.BurmaldaCompat.world(player).getDamageSources().generic(), 1.0f);
+            com.mixaold.burmalda.util.BurmaldaCompat.damage(entity, BurmaldaCompat.genericDamage(com.mixaold.burmalda.util.BurmaldaCompat.world(player)), 1.0f);
         }
     }
 }
