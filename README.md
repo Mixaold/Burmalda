@@ -2,7 +2,7 @@
   <img src="media/banner.png" alt="Burmalda — debuff randomizer for Minecraft" width="100%">
 </p>
 
-**[v1.3.0 · Download by Minecraft version / Скачать под свою версию](VERSIONS.md)** · [Install](#install) · [Установка](#установка) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/burmalda) · [Modrinth · Fabric 1.21–1.21.11](https://modrinth.com/mod/burmalda)
+**[v1.3.0 · Download by Minecraft version / Скачать под свою версию](VERSIONS.md)** · [Install](#install) · [Установка](#установка) · [CurseForge](https://www.curseforge.com/minecraft/mc-mods/burmalda) · [Modrinth](https://modrinth.com/mod/burmalda/versions)
 
 <p align="center">
   <a href="https://github.com/Mixaold/Burmalda/issues"><img src="media/btn-issues.png" alt="Report a bug" height="51"></a>
